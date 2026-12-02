@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.43, current)
+## What changed since v10.0 (v10.3 → v10.44, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,32 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.44.0** — GWP crypto signal feed (new `gwp-feed.js`, hooked into
+  `strategy.js`, settings in `config.js`; `watcher.js` / `execute-signal.js`
+  untouched):
+  - After every MVS symbol has been scanned, the scan reads the GWP crypto bot's
+    public `signals.log.json` and picks up the GWP signals worth trading. A
+    picked signal is announced on Telegram ("MVS Signal (GWP feed)"), logged
+    to `signals.log.json` with `source:"GWP"`, registered in
+    `open-positions.json`, and then executed by the watcher through the same
+    gates as any MVS signal (kill switch, stale-price, fee-adjusted R:R,
+    min-qty, one position per symbol, max concurrent trades).
+  - Default selection (`GWP_FEED_MODE: 'NON_VWAP'`): GWP signals whose pivot is
+    POC/VAH/VAL. Evidence: GWP crypto backtest, 360 days: 37 such trades, 84%
+    wins, 0 stop-losses, avg +0.81R (consistent in both halves of the year),
+    versus 69 VWAP-pivot trades at 57% wins with 25+ break-evens. MVS had
+    already tested a VWAP pivot itself (v10.21) and turned it OFF, so it stays
+    excluded. Other modes: `'QUALITY'`, `'A_ONLY'`, `'ALL'`. Small sample:
+    "0 stop-losses" is not a promise.
+  - Safety: only the current 6-timeframe GWP profile is accepted; signal must be
+    ≤ 45 min old; price ladder must be coherent; live price must leave ≥ 25%
+    of the move to TP1 and a fee-adjusted TP1 R:R ≥ the executor's minimum;
+    the size multiplier is capped at 0.70 (never above an MVS signal's);
+    never throws into the scan; if GitHub/KuCoin is unreachable it simply
+    retries next scan.
+  - Off switch: `GWP_FEED_ENABLED: false` in `config.js` (or env
+    `GWP_FEED_ENABLED=false`). No other behaviour changes when it is off.
+  - New `test-gwp-feed.js` (48 offline checks): `node test-gwp-feed.js`.
 - **v10.43.0** — kill-switch sync, live/backtest drift, bot profile:
   - **CRITICAL:** `/pause` and `/resume` ran on the GitHub Actions runner but
     only `tg-offset.json` was ever committed, so the phone (the only place

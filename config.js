@@ -905,6 +905,31 @@ module.exports = {
   // while keeping the other ~85%. Set to 0 to disable the floor entirely.
   TP2_MIN_EXTENSION_RR: 0.25,
 
+  // ── v10.44 GWP SIGNAL FEED (see gwp-feed.js header for the full story) ──
+  // Lets MVS pick up the GWP crypto signals worth trading and push them
+  // through the SAME alert → signals.log.json → watcher → Bybit pipeline,
+  // with every existing gate still applied. Off switch: set
+  // GWP_FEED_ENABLED to false here (or env GWP_FEED_ENABLED=false).
+  GWP_FEED_ENABLED: process.env.GWP_FEED_ENABLED === 'false' ? false : true,
+  GWP_FEED_URL: 'https://raw.githubusercontent.com/asterixcomltd/gwp-bots/main/bots/crypto/signals.log.json',
+  // 'NON_VWAP' (default) | 'QUALITY' (non-VWAP or grade A) | 'A_ONLY' | 'ALL'.
+  // VWAP-pivot signals are excluded by default because MVS already tested
+  // that pivot and turned it OFF (MVS_VWAP_CONFLUENCE_ENABLED, v10.21).
+  GWP_FEED_MODE: process.env.GWP_FEED_MODE || 'NON_VWAP',
+  // Only GWP signals fired within this many minutes are considered (bounds
+  // how late a GWP-sourced entry can be; GWP scans every 15 min + commit lag).
+  GWP_FEED_MAX_AGE_MIN: 45,
+  // Alert-time safety margin: require this much of the move to TP1 still
+  // ahead at the live price. Deliberately above execute-signal.js's own 15%
+  // so a setup that is about to be refused is not announced as a trade.
+  GWP_FEED_MIN_TP1_REMAINING_PCT: 25,
+  // A GWP-sourced trade can NEVER size above this multiplier of the normal
+  // per-trade margin (0.70 = the weakest MVS vote tier). Not a new risk
+  // level: it can only be equal to or smaller than an MVS signal.
+  GWP_FEED_RISK_MULT_CAP: 0.70,
+  // Skip a GWP signal if this symbol already fired (MVS or GWP) this recently.
+  GWP_FEED_DUP_WINDOW_HOURS: 2,
+
   // ── Backtest-only settings ──────────────────────────────────────────────
   BACKTEST_DAYS: 360,
   STARTING_CAPITAL: 1000,

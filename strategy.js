@@ -67,6 +67,7 @@ const { checkOpenPositions } = require('./position-tracker');
 const { executeSignal, MARGIN_PER_TRADE_USDT, MAX_LEVERAGE } = require('./execution/execute-signal');
 const { computeSafeLeverage } = require('./execution/leverage');
 const { computeNetRR, MIN_NET_RR_AFTER_FEES } = require('./execution/fee-estimate');
+const gwpFeed = require('./gwp-feed'); // v10.44 — GWP crypto signal feed (see gwp-feed.js)
 
 // ── Telegram send — pure axios, 10s timeout, retries on transient failure ──
 // v10.4 FIX: this used to catch a failure/timeout and just return null —
@@ -1082,6 +1083,107 @@ risk capital you can't afford to lose on a single position.
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+//  v10.44 — GWP FEED (see gwp-feed.js header)
+//  Runs once per scan, AFTER every MVS symbol has been processed. A GWP
+//  crypto signal that passes selection + the live-price gate is announced,
+//  logged to signals.log.json (source:'GWP') and registered in
+//  open-positions.json exactly like an MVS signal; watcher.js on Termux then
+//  executes it through the unchanged executeSignal() gates. Execution is
+//  never attempted here (same rule as MVS signals on GitHub Actions).
+//  Every failure is contained: this function never throws into the scan.
+// ─────────────────────────────────────────────────────────────────────────────
+const runGwpFeed = async () => {
+  if (!config.GWP_FEED_ENABLED) return;
+  console.log('\n🔗 GWP feed — checking GWP crypto signals...');
+  const gwpSignals = await gwpFeed.fetchGwpSignals(config.GWP_FEED_URL);
+  if (!gwpSignals) return; // already logged; next scan retries
+
+  const { candidates, rejected } = gwpFeed.selectCandidates(gwpSignals, {
+    nowMs: Date.now(),
+    symbols: new Set(config.SYMBOLS),
+    openPositions: loadJSON(OPEN_POSITIONS_FILE, {}),
+    mvsLog: loadJSON(LOG_FILE, []),
+    mode: config.GWP_FEED_MODE,
+    maxAgeMin: config.GWP_FEED_MAX_AGE_MIN,
+    dupWindowHours: config.GWP_FEED_DUP_WINDOW_HOURS,
+    riskMultCap: config.GWP_FEED_RISK_MULT_CAP,
+  });
+  // Only the interesting rejections: a fresh, structurally valid signal that was
+  // turned away. Old/duplicate/untracked noise is not worth a log line per scan.
+  const noteworthy = new Set([gwpFeed.REASON.MODE_EXCLUDED, gwpFeed.REASON.POSITION_OPEN, gwpFeed.REASON.RECENT_SIGNAL]);
+  const seen = new Set();
+  for (const r of rejected) {
+    if (noteworthy.has(r.reason) && !seen.has(r.key)) {
+      seen.add(r.key);
+      console.log(`  ⏭️ ${r.symbol}: GWP signal not used (${r.reason}).`);
+    }
+  }
+  if (!candidates.length) {
+    console.log('  No new qualifying GWP signals this run.');
+    return;
+  }
+
+  const gateDeps = {
+    computeNetRR, computeSafeLeverage,
+    marginUsdt: MARGIN_PER_TRADE_USDT, maxLeverage: MAX_LEVERAGE,
+    minNetRR: MIN_NET_RR_AFTER_FEES,
+    minRemainingPct: config.GWP_FEED_MIN_TP1_REMAINING_PCT,
+  };
+
+  for (const sig of candidates) {
+    try {
+      // Re-check right before acting: an earlier iteration (or anything else)
+      // may have opened this symbol since selection ran.
+      if (loadJSON(OPEN_POSITIONS_FILE, {})[sig.symbol]) {
+        console.log(`  ⏭️ ${sig.symbol}: GWP signal not used (position opened meanwhile).`);
+        continue;
+      }
+      const livePrice = await getLivePrice(sig.symbol);
+      const gate = gwpFeed.priceGate(sig, livePrice, gateDeps);
+      if (!gate.ok) {
+        console.log(`  ⏭️ ${sig.symbol} ${sig.direction}: GWP signal held back (${gate.reason}` +
+          `${gate.pctRemaining != null ? `, ~${gate.pctRemaining}% of move to TP1 left` : ''}` +
+          `${gate.netRR != null ? `, net R:R ${gate.netRR}` : ''}). Re-checked next scan while it is still fresh.`);
+        continue;
+      }
+
+      const message = gwpFeed.formatAlert(sig, gate, MVS_VERSION);
+      const sendResult = await sendSafe(config.TELEGRAM_CHAT_ID, message, { parse_mode: 'Markdown' });
+      const alertDelivered = sendResult.success;
+      if (alertDelivered) {
+        console.log(`  ✅ GWP SIGNAL FIRED: ${sig.symbol} | ${sig.direction} @ $${sig.entryPrice.toFixed(4)} | ${sig.voteTally} ${sig.confluencePivot}`);
+      } else {
+        console.error(`  ⚠️ GWP signal fired but alert NOT delivered: ${sig.symbol} — queued for retry.`);
+        queuePendingAlert(sig.symbol, message);
+      }
+
+      const scanLagSec = Math.max(0, Math.round(Date.now() / 1000 - sig.entryTime));
+      logSignal(sig.symbol, {
+        signal: 'FIRED', source: 'GWP', gwpKey: sig.gwpKey, gwpFiredAt: sig.gwpFiredAt,
+        direction: sig.direction, entryTime: sig.entryTime,
+        entryPrice: sig.entryPrice, slPrice: sig.slPrice, tp1Price: sig.tp1Price, tp2Price: sig.tp2Price,
+        risk: sig.risk, rr1: sig.rr1, rr2: sig.rr2,
+        confluencePivot: sig.confluencePivot, fibPct: sig.fibPct, patterns: sig.patterns,
+        voteTally: sig.voteTally, agreeing: sig.agreeing, grade: sig.grade,
+        riskMult: sig.riskMult, gwpRiskMult: sig.gwpRiskMult,
+        alertDelivered, scanLagSec,
+        openingLivePrice: gate.livePrice, openingPctToTp1Remaining: gate.pctRemaining,
+      });
+      saveOpenPosition(sig.symbol, {
+        symbol: sig.symbol, direction: sig.direction, entryTime: sig.entryTime,
+        entryPrice: sig.entryPrice,
+        slPrice: sig.slPrice, tp1Price: sig.tp1Price, tp2Price: sig.tp2Price,
+        origSlPrice: sig.slPrice,
+        rr1: parseFloat(sig.rr1.toFixed(2)), rr2: parseFloat(sig.rr2.toFixed(2)),
+        pivot: sig.confluencePivot, patterns: sig.patterns,
+      });
+    } catch (err) {
+      console.error(`  ❌ GWP feed error for ${sig.symbol} (non-fatal, scan continues): ${err.message}`);
+    }
+  }
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 //  BOOT
 // ─────────────────────────────────────────────────────────────────────────────
 console.log('');
@@ -1133,6 +1235,11 @@ console.log('');
     if (config.SYMBOLS.indexOf(sym) < config.SYMBOLS.length - 1) {
       await new Promise(r => setTimeout(r, 2000));
     }
+  }
+  try {
+    await runGwpFeed();
+  } catch (e) {
+    console.error('  ❌ GWP feed failed this run (non-fatal, MVS scan already completed):', e.message);
   }
   try {
     const finalState = loadJSON(STATE_FILE, {});
