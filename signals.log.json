@@ -1,5 +1,67 @@
 [
   {
+    "symbol": "OP-USDT",
+    "signal": "FIRED",
+    "direction": "SELL",
+    "entryTime": 1796373900,
+    "entryPrice": 0.073495,
+    "slPrice": 0.07546935698663206,
+    "tp1Price": 0.07112577161604154,
+    "tp2Price": 0.0704875,
+    "risk": 0.0019743569866320504,
+    "rr1": 1.2000000000000015,
+    "rr2": 1.5232807543737787,
+    "confluencePivot": "POC",
+    "fibPct": "78.6%",
+    "patterns": [
+      "CLOSE_REJECTION"
+    ],
+    "voteTally": "4/5",
+    "agreeing": [
+      "1D",
+      "1H",
+      "30m",
+      "15m"
+    ],
+    "riskMult": 1,
+    "bias1d": "BEARISH",
+    "bias4h": "BULLISH",
+    "bias1h": "BEARISH",
+    "bias30m": "BEARISH",
+    "bias15m": "BEARISH",
+    "td9Confirms": false,
+    "slAtrMult": 0.25,
+    "prominence": {
+      "prominenceRatio": null,
+      "computed": true
+    },
+    "migration": {
+      "migrating": false,
+      "direction": null,
+      "distance": 0,
+      "currentPOC": null,
+      "pastPOC": null
+    },
+    "nakedPOC": {
+      "naked": false,
+      "priorPOC": null,
+      "tested": null,
+      "aligned": false
+    },
+    "multiTFPOC": {
+      "aligned4h": false,
+      "aligned1d": false,
+      "anyAligned": false,
+      "poc4h": 0.0708685,
+      "poc1d": 0.1314985
+    },
+    "alertDelivered": true,
+    "scanLagSec": 958,
+    "openingLivePrice": 0.0713,
+    "openingPctToTp1Remaining": 7,
+    "time": "2026-12-04T09:00:58.281Z"
+  },
+  {
     "symbol": "ETH-USDT",
     "signal": "FIRED",
     "direction": "BUY",
