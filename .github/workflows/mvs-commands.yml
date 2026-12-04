@@ -64,6 +64,18 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID:   ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node commands.js
+
+      # v10.45.0 — scan-freshness safeguard. Sends ONE Telegram alert if the
+      # MVS scan has not committed for >35 min (e.g. the cron-job.org scan
+      # trigger breaks again), a reminder every 3 h, and a "back" message.
+      # Read-only on trading data; continue-on-error so it can never block
+      # the command handler or the kill-switch push below.
+      - name: Check scan freshness
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID:   ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node execution/check-scan-freshness.js
       - name: Commit and push offset file
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -99,6 +111,7 @@ jobs:
           # MAX_CONSECUTIVE_LOSSES circuit breaker, which runs entirely on
           # the phone and never needs this sync path).
           git add -f execution/kill-switch.json 2>/dev/null || true
+          git add -f execution/scan-freshness-alert-state.json 2>/dev/null || true
           git update-index --add execution/kill-switch.json 2>/dev/null || true
 
           if git diff --cached --quiet && git diff --staged --quiet; then
