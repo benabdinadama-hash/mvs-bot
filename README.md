@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.44, current)
+## What changed since v10.0 (v10.3 → v10.45, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,24 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.45.0** — scan-freshness safeguard (new `execution/check-scan-freshness.js`,
+  one extra step in `mvs-commands.yml`; trading code untouched):
+  - Why: on 2026-12-03 the cron-job.org "MVS Scan Trigger" was found scheduled
+    for 1 January only (settings slip). Scans dropped from every 15 min to
+    ~2-4 a day for about two weeks (diag.log.json: 66 scans on Nov 20, then
+    2-4 a day) and nothing alerted. Root cause was the external trigger, not
+    the code. Fixed in cron-job.org; steady 4 scans/hour confirmed afterwards.
+  - What: every 5 min the commands workflow checks when the last scan was
+    committed (state.json `_lastRunAt` / `.ping.json`, newest wins). If older
+    than 35 min it sends ONE Telegram alert with a 3-step checklist, a
+    reminder every 3 h while still stalled, and a "scanning is back" message.
+  - Safe by design: read-only on trading data, `continue-on-error`, always
+    exits 0, unreadable files never raise a false alarm, a failed Telegram
+    send is retried next run. Tests: `node test-scan-freshness.js` (22 offline
+    tests). Thresholds: env `SCAN_STALE_MIN` (35), `SCAN_STALE_REMIND_MIN` (180).
+  - Limit, stated plainly: the check lives on GitHub and is driven by the
+    separate Commands trigger (every 5 min) plus its native backup. If BOTH
+    cron-job.org jobs AND GitHub's scheduler die at once, nothing can alert.
 - **v10.44.0** — GWP crypto signal feed (new `gwp-feed.js`, hooked into
   `strategy.js`, settings in `config.js`; `watcher.js` / `execute-signal.js`
   untouched):
