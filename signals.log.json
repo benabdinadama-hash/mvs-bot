@@ -1,5 +1,66 @@
 [
   {
+    "symbol": "AVAX-USDT",
+    "signal": "FIRED",
+    "direction": "SELL",
+    "entryTime": 1796741100,
+    "entryPrice": 5.938484,
+    "slPrice": 6.208675494414629,
+    "tp1Price": 5.5969999999999995,
+    "tp2Price": 5.35223,
+    "risk": 0.27019149441462886,
+    "rr1": 1.2638591778761468,
+    "rr2": 2.169772224955202,
+    "confluencePivot": "VAH",
+    "fibPct": "78.6%",
+    "patterns": [
+      "CLOSE_REJECTION"
+    ],
+    "voteTally": "3/5",
+    "agreeing": [
+      "1D",
+      "4H",
+      "15m"
+    ],
+    "riskMult": 1,
+    "bias1d": "BEARISH",
+    "bias4h": "BEARISH",
+    "bias1h": "BULLISH",
+    "bias30m": "NEUTRAL",
+    "bias15m": "BEARISH",
+    "td9Confirms": false,
+    "slAtrMult": 0.25,
+    "prominence": {
+      "prominenceRatio": 20.051394256570017,
+      "computed": true
+    },
+    "migration": {
+      "migrating": false,
+      "direction": null,
+      "distance": 0,
+      "currentPOC": null,
+      "pastPOC": null
+    },
+    "nakedPOC": {
+      "naked": false,
+      "priorPOC": null,
+      "tested": null,
+      "aligned": false
+    },
+    "multiTFPOC": {
+      "aligned4h": false,
+      "aligned1d": false,
+      "anyAligned": false,
+      "poc4h": 6.6152999999999995,
+      "poc1d": 10.427325
+    },
+    "alertDelivered": true,
+    "scanLagSec": 25,
+    "openingLivePrice": 5.679,
+    "openingPctToTp1Remaining": 24,
+    "time": "2026-12-08T14:45:25.251Z"
+  },
+  {
     "symbol": "OP-USDT",
     "signal": "FIRED",
     "direction": "SELL",
