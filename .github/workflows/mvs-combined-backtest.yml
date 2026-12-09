@@ -1,0 +1,77 @@
+name: MVS Combined Backtest
+
+# v10.46.0 — ONE-CLICK answer to "how many unique signals a week do MVS and
+# the GWP feed give together, and what are the win rate and R?".
+#
+#   1) runs the normal MVS backtest (360 days, current rules) on GitHub
+#      (only GitHub can reach the KuCoin candle data)
+#   2) takes the GWP crypto backtest report committed in the public
+#      asterixcomltd/gwp-bots repo (bots/crypto/backtest-report.json)
+#   3) replays the live feed's selection rules over both (combine-backtests.js)
+#
+# Read-only analysis. It never commits, never touches state.json, signals,
+# positions or Bybit, and needs no secrets. Run it by hand:
+#   GitHub -> Actions -> MVS Combined Backtest -> Run workflow
+# The result is printed at the top of the run page (Summary) and attached as
+# the "combined-backtest" artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'Days of MVS history to backtest (default 360)'
+        required: false
+        default: '360'
+
+jobs:
+  combined:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout MVS
+        uses: actions/checkout@v5
+
+      - name: Checkout GWP (public repo, read-only)
+        uses: actions/checkout@v5
+        with:
+          repository: asterixcomltd/gwp-bots
+          path: gwp
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - run: npm install
+
+      - name: MVS backtest
+        run: node backtest.js ${{ inputs.days }}
+
+      - name: Combine MVS + GWP feed (three feed modes)
+        run: |
+          GWP=gwp/bots/crypto/backtest-report.json
+          if [ ! -f "$GWP" ]; then echo "GWP backtest-report.json not found at $GWP"; exit 1; fi
+          mkdir -p out
+          for MODE in NON_VWAP QUALITY ALL; do
+            node combine-backtests.js backtest-report.json "$GWP" --mode $MODE --out out/combined-$MODE.json | tee out/combined-$MODE.txt
+            echo
+          done
+          {
+            echo '## MVS + GWP feed — combined offline replay'
+            echo '```'
+            cat out/combined-NON_VWAP.txt
+            echo '```'
+            echo '### Other feed modes (for comparison)'
+            echo '```'
+            cat out/combined-QUALITY.txt
+            echo
+            cat out/combined-ALL.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cp backtest-report.txt backtest-report.json out/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: combined-backtest
+          path: out/
