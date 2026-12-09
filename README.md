@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.45, current)
+## What changed since v10.0 (v10.3 → v10.46, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,18 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.46.0** — combined MVS + GWP replay tool (analysis only; no trading code touched):
+  - New `combine-backtests.js` + workflow `mvs-combined-backtest.yml`. One click
+    (Actions → MVS Combined Backtest) runs the MVS backtest, takes the GWP crypto
+    backtest report from the public gwp-bots repo, and replays the live feed's own
+    selection rules (pivot mode, x/6 vote profile, tracked symbols, no open position
+    on the symbol, 2-hour same-symbol window, size cap 0.70) over both lists.
+  - Reports unique signals per week, win rate, break-evens, stop-losses, R (also
+    size-weighted for the capped GWP size) and why each GWP trade was not added,
+    for NON_VWAP / QUALITY / ALL. Result is shown on the run Summary page.
+  - Stated limit: the live price gate, minimum order size and concurrent-trade cap
+    are not replayed (they only remove trades), so figures are an upper bound.
+  - Tests: `node test-combine-backtests.js` (15 offline tests).
 - **v10.45.0** — scan-freshness safeguard (new `execution/check-scan-freshness.js`,
   one extra step in `mvs-commands.yml`; trading code untouched):
   - Why: on 2026-12-03 the cron-job.org "MVS Scan Trigger" was found scheduled
