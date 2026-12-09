@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.46, current)
+## What changed since v10.0 (v10.3 → v10.47, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,12 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.47.0** — GWP feed default mode NON_VWAP → QUALITY (one config value):
+  - `GWP_FEED_MODE` default is now 'QUALITY' (non-VWAP pivots, or grade A).
+    Evidence: combined replay (360d) NON_VWAP 2.40/wk, 76.1% win, 3 SL vs
+    QUALITY 2.66/wk, 75.5% win, 3 SL, +9R more. Upper bound; small sample.
+  - Revert any time: set env `GWP_FEED_MODE=NON_VWAP` or edit the one line in
+    `config.js`. All feed gates, price gate and size cap 0.70 unchanged.
 - **v10.46.0** — combined MVS + GWP replay tool (analysis only; no trading code touched):
   - New `combine-backtests.js` + workflow `mvs-combined-backtest.yml`. One click
     (Actions → MVS Combined Backtest) runs the MVS backtest, takes the GWP crypto
