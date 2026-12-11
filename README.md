@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.47, current)
+## What changed since v10.0 (v10.3 → v10.48, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,14 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.48.0** — Oracle/Ubuntu server installer (deployment only; no trading code touched):
+  - New root file `oracle-setup.sh`. Run once on the server as a normal user. It installs
+    Node 20, clones the repo, asks (hidden) for the Bybit key/secret, Telegram token and a
+    GitHub token, stores them in `~/mvs-secrets.env` and `~/.git-credentials` (chmod 600, outside
+    the repo), verifies the key with `check-status.js`, and only after you type STOPPED (phone
+    watcher stopped) starts the watcher as a systemd service (`mvs-watcher`, auto-restart) plus a
+    3-minute heartbeat check timer that replaces `watchdog.sh`. Safe to re-run.
+  - Never run the phone watcher and the server watcher at the same time.
 - **v10.47.0** — GWP feed default mode NON_VWAP → QUALITY (one config value):
   - `GWP_FEED_MODE` default is now 'QUALITY' (non-VWAP pivots, or grade A).
     Evidence: combined replay (360d) NON_VWAP 2.40/wk, 76.1% win, 3 SL vs
