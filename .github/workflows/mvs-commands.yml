@@ -76,6 +76,19 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID:   ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node execution/check-scan-freshness.js
+
+      # v10.49.0 — GWP scan-freshness safeguard. The GWP crypto bot lives in
+      # another repo and is triggered only by GitHub's throttled cron, so it
+      # was scanning 1-3 times a day. This sends ONE Telegram alert when the
+      # GWP scan is older than 35 min (reminder every 3 h, "back" message on
+      # recovery). Read-only; continue-on-error so it can never block the
+      # command handler, the scan-freshness check or the push below.
+      - name: Check GWP scan freshness
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID:   ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node execution/check-gwp-freshness.js
       - name: Commit and push offset file
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -112,6 +125,7 @@ jobs:
           # the phone and never needs this sync path).
           git add -f execution/kill-switch.json 2>/dev/null || true
           git add -f execution/scan-freshness-alert-state.json 2>/dev/null || true
+          git add -f execution/gwp-freshness-alert-state.json 2>/dev/null || true
           git update-index --add execution/kill-switch.json 2>/dev/null || true
 
           if git diff --cached --quiet && git diff --staged --quiet; then
