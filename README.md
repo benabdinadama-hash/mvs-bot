@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.48, current)
+## What changed since v10.0 (v10.3 → v10.49, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,17 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.49.0** — GWP scan-freshness safeguard (new `execution/check-gwp-freshness.js`, one extra step in
+  `mvs-commands.yml`; trading code untouched):
+  - Why: the GWP crypto scan (repo asterixcomltd/gwp-bots) is triggered only by GitHub's throttled cron, so it
+    scanned ~1-3 times a day instead of every 15 min (GWP diag.log.json: 20 entries per scan, 20-60 per day
+    since Nov 9). Setups that last minutes are missed or caught late. Example: DOT-USDT 2026-12-17, candle
+    07:15, GWP scan 07:40, price already 8.4% above the entry level, so MVS's fee-adjusted R:R gate refused it
+    (net R:R 0.22 < 0.6) - the gate worked as designed; the late scan was the cause.
+  - What: one Telegram alert when the GWP scan is older than 35 min, a reminder every 3 h, and a "back"
+    message. Read-only, never touches signals/positions/Bybit; network failure => no alert.
+  - Fix for the cause is outside the code: add a cron-job.org trigger for the GWP crypto-scan workflow
+    (see the delivery guide). Tests: `node test-gwp-freshness.js` (11 offline tests).
 - **v10.48.0** — Oracle/Ubuntu server installer (deployment only; no trading code touched):
   - New root file `oracle-setup.sh`. Run once on the server as a normal user. It installs
     Node 20, clones the repo, asks (hidden) for the Bybit key/secret, Telegram token and a
