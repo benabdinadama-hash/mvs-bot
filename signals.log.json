@@ -3,6 +3,71 @@
     "symbol": "OP-USDT",
     "signal": "FIRED",
     "direction": "SELL",
+    "entryTime": 1797759900,
+    "entryPrice": 0.0660592,
+    "slPrice": 0.06781364246104808,
+    "tp1Price": 0.0639538690467423,
+    "tp2Price": 0.063316,
+    "risk": 0.0017544424610480835,
+    "rr1": 1.1999999999999984,
+    "rr2": 1.5635736485545644,
+    "confluencePivot": "VAH",
+    "fibPct": "78.6%",
+    "patterns": [
+      "POC_RECLAIM",
+      "PIN_BAR",
+      "CLOSE_REJECTION",
+      "LIQUIDITY_SWEEP"
+    ],
+    "voteTally": "4/5",
+    "agreeing": [
+      "1D",
+      "1H",
+      "30m",
+      "15m"
+    ],
+    "riskMult": 0.65,
+    "bias1d": "BEARISH",
+    "bias4h": "NEUTRAL",
+    "bias1h": "BEARISH",
+    "bias30m": "BEARISH",
+    "bias15m": "BEARISH",
+    "td9Confirms": false,
+    "slAtrMult": 0.25,
+    "prominence": {
+      "prominenceRatio": 97.12364597559791,
+      "computed": true
+    },
+    "migration": {
+      "migrating": false,
+      "direction": null,
+      "distance": 0,
+      "currentPOC": null,
+      "pastPOC": null
+    },
+    "nakedPOC": {
+      "naked": false,
+      "priorPOC": null,
+      "tested": null,
+      "aligned": false
+    },
+    "multiTFPOC": {
+      "aligned4h": false,
+      "aligned1d": false,
+      "anyAligned": false,
+      "poc4h": 0.06460300000000001,
+      "poc1d": 0.12964299999999998
+    },
+    "alertDelivered": true,
+    "scanLagSec": 959,
+    "openingLivePrice": 0.0631,
+    "openingPctToTp1Remaining": -41,
+    "time": "2026-12-20T10:00:59.608Z"
+  },
+  {
+    "symbol": "OP-USDT",
+    "signal": "FIRED",
+    "direction": "SELL",
     "entryTime": 1797759000,
     "entryPrice": 0.0660592,
     "slPrice": 0.0678136295862416,
@@ -62,7 +127,20 @@
     "scanLagSec": 955,
     "openingLivePrice": 0.0631,
     "openingPctToTp1Remaining": -41,
-    "time": "2026-12-20T09:45:55.346Z"
+    "time": "2026-12-20T09:45:55.346Z",
+    "result": "TP1+TP2",
+    "exitPrice": 0.063316,
+    "rr": 1.38,
+    "exitTime": 1797759900,
+    "hoursHeld": 0,
+    "decidingBar": {
+      "time": 1797759900,
+      "open": 0.0631,
+      "close": 0.0631,
+      "high": 0.0633,
+      "low": 0.0631,
+      "volume": 185.969
+    }
   },
   {
     "symbol": "NEAR-USDT",
