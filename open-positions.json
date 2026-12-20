@@ -14,5 +14,22 @@
     "patterns": [
       "CLOSE_REJECTION"
     ]
+  },
+  "APT-USDT": {
+    "symbol": "APT-USDT",
+    "direction": "SELL",
+    "entryTime": 1797775200,
+    "entryPrice": 0.3710372,
+    "slPrice": 0.3891639302420932,
+    "tp1Price": 0.34809999999999997,
+    "tp2Price": 0.321233,
+    "origSlPrice": 0.3891639302420932,
+    "rr1": 1.27,
+    "rr2": 2.75,
+    "pivot": "VAH",
+    "patterns": [
+      "ENGULFING",
+      "LIQUIDITY_SWEEP"
+    ]
   }
 }
