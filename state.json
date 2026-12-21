@@ -191,7 +191,7 @@
     "updatedAt": "2026-12-21T13:45:46.817Z"
   },
   "APT-USDT": {
-    "signal": "WAITING_FOR_ZONE",
+    "signal": "CLOSED_EXCHANGE",
     "direction": "SELL",
     "price": 0.3473,
     "bias1d": "BEARISH",
@@ -199,7 +199,9 @@
     "bias1h": "BEARISH",
     "bias30m": "BEARISH",
     "bias15m": "BEARISH",
-    "updatedAt": "2026-12-21T13:45:49.026Z"
+    "updatedAt": "2026-12-21T14:00:12.582Z",
+    "exitTime": 1797861612,
+    "note": "Closed on Bybit — synced from real account data (protect.js), not simulated candle replay. Origin (bot/manual) unknown."
   },
   "ARB-USDT": {
     "signal": "WAITING_FOR_ZONE",
