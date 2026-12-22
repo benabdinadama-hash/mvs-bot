@@ -1,5 +1,67 @@
 [
   {
+    "symbol": "ETH-USDT",
+    "signal": "FIRED",
+    "direction": "BUY",
+    "entryTime": 1797972300,
+    "entryPrice": 1476.914,
+    "slPrice": 1442.3626579315587,
+    "tp1Price": 1518.3756104821296,
+    "tp2Price": 1556.015,
+    "risk": 34.55134206844127,
+    "rr1": 1.2000000000000013,
+    "rr2": 2.2893756150864513,
+    "confluencePivot": "POC",
+    "fibPct": "78.6%",
+    "patterns": [
+      "CLOSE_REJECTION"
+    ],
+    "voteTally": "4/5",
+    "agreeing": [
+      "4H",
+      "1H",
+      "30m",
+      "15m"
+    ],
+    "riskMult": 1,
+    "bias1d": "NEUTRAL",
+    "bias4h": "BULLISH",
+    "bias1h": "BULLISH",
+    "bias30m": "BULLISH",
+    "bias15m": "BULLISH",
+    "td9Confirms": false,
+    "slAtrMult": 0.25,
+    "prominence": {
+      "prominenceRatio": 2.7678072676329837,
+      "computed": true
+    },
+    "migration": {
+      "migrating": false,
+      "direction": null,
+      "distance": 0,
+      "currentPOC": null,
+      "pastPOC": null
+    },
+    "nakedPOC": {
+      "naked": false,
+      "priorPOC": null,
+      "tested": null,
+      "aligned": false
+    },
+    "multiTFPOC": {
+      "aligned4h": false,
+      "aligned1d": true,
+      "anyAligned": true,
+      "poc4h": 1495.765,
+      "poc1d": 1470.02605
+    },
+    "alertDelivered": true,
+    "scanLagSec": 16,
+    "openingLivePrice": 1517.87,
+    "openingPctToTp1Remaining": 1,
+    "time": "2026-12-22T20:45:16.331Z"
+  },
+  {
     "symbol": "SOL-USDT",
     "signal": "FIRED",
     "direction": "BUY",
@@ -120,7 +182,20 @@
     "scanLagSec": 36,
     "openingLivePrice": 0.04874,
     "openingPctToTp1Remaining": 14,
-    "time": "2026-12-22T20:00:37.758Z"
+    "time": "2026-12-22T20:00:37.758Z",
+    "result": "TP1+TP2",
+    "exitPrice": 0.05105825,
+    "rr": 2.23,
+    "exitTime": 1797971400,
+    "hoursHeld": 1,
+    "decidingBar": {
+      "time": 1797971400,
+      "open": 0.04976,
+      "close": 0.05045,
+      "high": 0.05114,
+      "low": 0.04957,
+      "volume": 4138357.8204
+    }
   },
   {
     "symbol": "MNT-USDT",
