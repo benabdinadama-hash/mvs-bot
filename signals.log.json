@@ -1,5 +1,66 @@
 [
   {
+    "symbol": "AVAX-USDT",
+    "signal": "FIRED",
+    "direction": "BUY",
+    "entryTime": 1797976800,
+    "entryPrice": 5.685092,
+    "slPrice": 5.52535894318604,
+    "tp1Price": 5.879,
+    "tp2Price": 6.13325,
+    "risk": 0.15973305681395988,
+    "rr1": 1.2139503485859098,
+    "rr2": 2.8056684629905204,
+    "confluencePivot": "VAL",
+    "fibPct": "78.6%",
+    "patterns": [
+      "CLOSE_REJECTION"
+    ],
+    "voteTally": "3/5",
+    "agreeing": [
+      "4H",
+      "30m",
+      "15m"
+    ],
+    "riskMult": 1,
+    "bias1d": "BEARISH",
+    "bias4h": "BULLISH",
+    "bias1h": "NEUTRAL",
+    "bias30m": "BULLISH",
+    "bias15m": "BULLISH",
+    "td9Confirms": false,
+    "slAtrMult": 0.25,
+    "prominence": {
+      "prominenceRatio": 10.075994435300522,
+      "computed": true
+    },
+    "migration": {
+      "migrating": false,
+      "direction": null,
+      "distance": 0,
+      "currentPOC": null,
+      "pastPOC": null
+    },
+    "nakedPOC": {
+      "naked": false,
+      "priorPOC": null,
+      "tested": null,
+      "aligned": false
+    },
+    "multiTFPOC": {
+      "aligned4h": true,
+      "aligned1d": false,
+      "anyAligned": true,
+      "poc4h": 5.73037,
+      "poc1d": 10.427325
+    },
+    "alertDelivered": true,
+    "scanLagSec": 51,
+    "openingLivePrice": 5.853,
+    "openingPctToTp1Remaining": 13,
+    "time": "2026-12-22T22:00:51.723Z"
+  },
+  {
     "symbol": "ETH-USDT",
     "signal": "FIRED",
     "direction": "BUY",
