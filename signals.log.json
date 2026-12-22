@@ -1,5 +1,66 @@
 [
   {
+    "symbol": "SOL-USDT",
+    "signal": "FIRED",
+    "direction": "BUY",
+    "entryTime": 1797971400,
+    "entryPrice": 57.56642,
+    "slPrice": 56.33460214929989,
+    "tp1Price": 59.04460142084013,
+    "tp2Price": 61.49485,
+    "risk": 1.2318178507001107,
+    "rr1": 1.1999999999999977,
+    "rr2": 3.1891322225662284,
+    "confluencePivot": "VAL",
+    "fibPct": "78.6%",
+    "patterns": [
+      "CLOSE_REJECTION"
+    ],
+    "voteTally": "3/5",
+    "agreeing": [
+      "4H",
+      "30m",
+      "15m"
+    ],
+    "riskMult": 1,
+    "bias1d": "NEUTRAL",
+    "bias4h": "BULLISH",
+    "bias1h": "BEARISH",
+    "bias30m": "BULLISH",
+    "bias15m": "BULLISH",
+    "td9Confirms": false,
+    "slAtrMult": 0.25,
+    "prominence": {
+      "prominenceRatio": 14.608308634760451,
+      "computed": true
+    },
+    "migration": {
+      "migrating": false,
+      "direction": null,
+      "distance": 0,
+      "currentPOC": null,
+      "pastPOC": null
+    },
+    "nakedPOC": {
+      "naked": false,
+      "priorPOC": null,
+      "tested": null,
+      "aligned": false
+    },
+    "multiTFPOC": {
+      "aligned4h": false,
+      "aligned1d": false,
+      "anyAligned": false,
+      "poc4h": 57.863,
+      "poc1d": 56.78785
+    },
+    "alertDelivered": true,
+    "scanLagSec": 18,
+    "openingLivePrice": 58.99,
+    "openingPctToTp1Remaining": 4,
+    "time": "2026-12-22T20:30:20.043Z"
+  },
+  {
     "symbol": "DOGE-USDT",
     "signal": "FIRED",
     "direction": "BUY",
