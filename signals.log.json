@@ -1,5 +1,66 @@
 [
   {
+    "symbol": "LTC-USDT",
+    "signal": "FIRED",
+    "direction": "BUY",
+    "entryTime": 1798068600,
+    "entryPrice": 41.4583,
+    "slPrice": 40.56756143088095,
+    "tp1Price": 42.527186282942864,
+    "tp2Price": 44.152750000000005,
+    "risk": 0.8907385691190512,
+    "rr1": 1.2000000000000015,
+    "rr2": 3.024961636796349,
+    "confluencePivot": "VAL",
+    "fibPct": "78.6%",
+    "patterns": [
+      "CLOSE_REJECTION"
+    ],
+    "voteTally": "3/5",
+    "agreeing": [
+      "4H",
+      "30m",
+      "15m"
+    ],
+    "riskMult": 1,
+    "bias1d": "NEUTRAL",
+    "bias4h": "BULLISH",
+    "bias1h": "BEARISH",
+    "bias30m": "BULLISH",
+    "bias15m": "BULLISH",
+    "td9Confirms": false,
+    "slAtrMult": 0.25,
+    "prominence": {
+      "prominenceRatio": 3.555963627732348,
+      "computed": true
+    },
+    "migration": {
+      "migrating": false,
+      "direction": null,
+      "distance": 0,
+      "currentPOC": null,
+      "pastPOC": null
+    },
+    "nakedPOC": {
+      "naked": false,
+      "priorPOC": null,
+      "tested": null,
+      "aligned": false
+    },
+    "multiTFPOC": {
+      "aligned4h": false,
+      "aligned1d": false,
+      "anyAligned": false,
+      "poc4h": 39.195750000000004,
+      "poc1d": 41.00375
+    },
+    "alertDelivered": true,
+    "scanLagSec": 36,
+    "openingLivePrice": 42.31,
+    "openingPctToTp1Remaining": 20,
+    "time": "2026-12-23T23:30:37.084Z"
+  },
+  {
     "symbol": "SUI-USDT",
     "signal": "FIRED",
     "direction": "BUY",
