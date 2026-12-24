@@ -70,6 +70,24 @@ jobs:
       # trigger breaks again), a reminder every 3 h, and a "back" message.
       # Read-only on trading data; continue-on-error so it can never block
       # the command handler or the kill-switch push below.
+      # v10.50.0 — duplicate-alert fix. A run is queued with the commit that
+      # was current when it was DISPATCHED. Two queued runs therefore both
+      # read the same OLD alert-state files, and each sent its own "gone
+      # quiet" message (seen: two identical GWP alerts at 00:20). The group
+      # above runs them one after the other, so before judging anything we
+      # re-read the freshest alert-state files from origin/main. Read-only
+      # on trading data; any failure here is ignored (checks still run).
+      - name: Sync freshness alert state from latest main
+        continue-on-error: true
+        run: |
+          git fetch --depth=1 origin main || exit 0
+          for f in execution/scan-freshness-alert-state.json \
+                   execution/gwp-freshness-alert-state.json \
+                   execution/gwp-forex-freshness-alert-state.json \
+                   execution/gwp-stocks-freshness-alert-state.json; do
+            git checkout FETCH_HEAD -- "$f" 2>/dev/null || true
+          done
+
       - name: Check scan freshness
         continue-on-error: true
         env:
@@ -89,6 +107,15 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID:   ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node execution/check-gwp-freshness.js
+      # v10.50.0 — same safeguard for the GWP FOREX and STOCKS bots. Judges
+      # staleness only inside market hours (forex 07-17 UTC Mon-Fri, stocks
+      # US cash session), alert after 75 min, reminder every 3 h, "back" msg.
+      - name: Check GWP forex and stocks scan freshness
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID:   ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node execution/check-gwp-market-freshness.js
       - name: Commit and push offset file
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -126,6 +153,8 @@ jobs:
           git add -f execution/kill-switch.json 2>/dev/null || true
           git add -f execution/scan-freshness-alert-state.json 2>/dev/null || true
           git add -f execution/gwp-freshness-alert-state.json 2>/dev/null || true
+          git add -f execution/gwp-forex-freshness-alert-state.json 2>/dev/null || true
+          git add -f execution/gwp-stocks-freshness-alert-state.json 2>/dev/null || true
           git update-index --add execution/kill-switch.json 2>/dev/null || true
 
           if git diff --cached --quiet && git diff --staged --quiet; then
