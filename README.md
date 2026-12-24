@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.49, current)
+## What changed since v10.0 (v10.3 → v10.50, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,15 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.50.0** — GWP forex + stocks scan-freshness safeguards and a duplicate-alert fix (trading code untouched):
+  - New `execution/check-gwp-market-freshness.js` (+ `test-gwp-market-freshness.js`, 14 offline tests). Judges the
+    GWP forex and GWP stocks scans only inside market hours (forex Mon-Fri 07:00-17:00 UTC; stocks the US cash
+    session, DST-aware: 14:30-21:00 UTC in winter, 13:30-20:00 in summer). The clock starts at the window opening,
+    so nights/weekends never false-alarm. Alert after 75 min without a scan, reminder every 3 h, one "back" message.
+  - `mvs-commands.yml`: new step runs it; new step "Sync freshness alert state from latest main" re-reads the four
+    alert-state files from origin/main before any check (two queued runs used to read the same old state and each
+    sent its own alert); the commit step also commits the two new state files.
+  - The cause of the forex/stocks starvation is outside the code: add cron-job.org triggers (see the delivery guide).
 - **v10.49.0** — GWP scan-freshness safeguard (new `execution/check-gwp-freshness.js`, one extra step in
   `mvs-commands.yml`; trading code untouched):
   - Why: the GWP crypto scan (repo asterixcomltd/gwp-bots) is triggered only by GitHub's throttled cron, so it
