@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.50, current)
+## What changed since v10.0 (v10.3 → v10.51, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,18 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.51.0** — two owner decisions: (1) BTCUSDT margin $1.5 -> $3.5 (per-symbol override `MARGIN_OVERRIDE_USDT` in
+  `execution/execute-signal.js`; all other symbols stay $1.5; BTC needs >= $2.35 margin at 20x for Bybit's 0.001 BTC
+  minimum order, 8 BTC signals had been skipped BELOW_MIN_ORDER_QTY; at 0.001 BTC the TP1/TP2 split is not possible so BTC
+  uses a single TP1 exit; rollback: set the map to `{}`); test: `node test-margin-override.js`.
+  (2) fee-adjusted R:R gate 0.6 -> 0.35 (one constant, `MIN_NET_RR_AFTER_FEES` in `execution/fee-estimate.js`):
+  - Evidence: skipped-signals journal, 30 resolved NET_RR skips. Net R:R >= 0.3: 10 trades, 0 SL, +4.80 R; band
+    0.2-0.3: 6 trades, 1 SL, -0.02 R; below 0.2: 14 trades, 2 SL, -0.89 R. 0.35 = 7 extra trades, 0 SL, +2.53 R,
+    with a 0.05 buffer above the break-even band. Small sample - re-run `node execution/shadow/skips-by-threshold.js`
+    after 3-4 weeks.
+  - Same constant is used by execute-signal.js (real orders), the alert's "thin" warning, and the GWP feed price
+    gate (strategy.js passes it), so all three move together. The 15% remaining-move gate, one-position-per-symbol,
+    min-order-qty and all risk sizing are unchanged. Rollback: set the constant back to 0.6.
 - **v10.50.0** — GWP forex + stocks scan-freshness safeguards and a duplicate-alert fix (trading code untouched):
   - New `execution/check-gwp-market-freshness.js` (+ `test-gwp-market-freshness.js`, 14 offline tests). Judges the
     GWP forex and GWP stocks scans only inside market hours (forex Mon-Fri 07:00-17:00 UTC; stocks the US cash
