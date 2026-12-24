@@ -916,6 +916,7 @@ const generateReport = (allTrades, requestedDays, funnelsBySymbol) => {
 
   const allTrades = [];
   const funnelsBySymbol = {};
+  const live15BySymbol = {}; // v10.52: only used when LIVE_REPLAY=true (see live-replay.js)
   // v10.5 FIX: fetch days+WARMUP_BUFFER_DAYS so short windows (e.g. 30)
   // still have enough history to warm up the 4H volume profile (~34.2
   // days) BEFORE the requested evaluation window starts. evalWindowStartTime
@@ -941,6 +942,7 @@ const generateReport = (allTrades, requestedDays, funnelsBySymbol) => {
       continue;
     }
 
+    if (process.env.LIVE_REPLAY === 'true') live15BySymbol[symbol] = data15m;
     const { trades, funnel } = await backtestSymbol(symbol, data15m, data1h, data4h, data1d, data30m, evalWindowStartTime);
     allTrades.push(...trades);
     funnelsBySymbol[symbol] = funnel;
@@ -953,4 +955,23 @@ const generateReport = (allTrades, requestedDays, funnelsBySymbol) => {
   fs.writeFileSync(path.join(__dirname, 'backtest-report.txt'), report);
   fs.writeFileSync(path.join(__dirname, 'backtest-report.json'), JSON.stringify(allTrades, null, 2));
   console.log('\n📄 Saved backtest-report.txt and backtest-report.json');
+
+  // v10.52: OPTIONAL live-style replay (read-only; runs only when LIVE_REPLAY=true). Never affects the normal report above.
+  if (process.env.LIVE_REPLAY === 'true') {
+    try {
+      const lr = require('./live-replay');
+      const { computeNetRR } = require('./execution/fee-estimate');
+      const capital = parseFloat(process.env.REPLAY_CAPITAL) || 1000;
+      const marginPct = parseFloat(process.env.REPLAY_MARGIN_PCT) || 1;
+      const closedTrades = allTrades.filter((t) => t.result && t.origSlPrice);
+      const rows = lr.buildRows(closedTrades, live15BySymbol, { config, core, computeSafeLeverage, computeNetRR });
+      const rep = lr.buildReport(rows, { capital, marginPct, days });
+      console.log('\n' + rep.text);
+      fs.writeFileSync(path.join(__dirname, 'live-replay-report.txt'), rep.text);
+      fs.writeFileSync(path.join(__dirname, 'live-replay-rows.json'), JSON.stringify(rows));
+      console.log('\n📄 Saved live-replay-report.txt and live-replay-rows.json');
+    } catch (e) {
+      console.error('⚠️ live replay failed (normal backtest report above is unaffected):', e.message);
+    }
+  }
 })();

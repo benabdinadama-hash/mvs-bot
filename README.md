@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.51, current)
+## What changed since v10.0 (v10.3 → v10.52, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,12 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.52.0** — read-only analysis tool, no trading code touched: LIVE-STYLE REPLAY (`live-replay.js`, hooked into
+  `backtest.js` behind `LIVE_REPLAY=true`; workflow `mvs-live-replay.yml`). Replays every backtest signal the way the live
+  bot treats it: live price = close of the trigger 15m bar, pastSl / 15%-remaining / net R:R gates, outcome walked from the
+  live entry, max 3 open, one per symbol. Report shows (1) actual size ($1.5 margin, BTC $3.5, Bybit BTC 0.001 min qty,
+  single exit when BTC qty < 0.002) across net-R:R thresholds, (2) the same with $1,000 capital at 1%/trade plus a size
+  sensitivity table, (3) net R:R bands, (4) per symbol. Test: `node test-live-replay.js`.
 - **v10.51.0** — two owner decisions: (1) BTCUSDT margin $1.5 -> $3.5 (per-symbol override `MARGIN_OVERRIDE_USDT` in
   `execution/execute-signal.js`; all other symbols stay $1.5; BTC needs >= $2.35 margin at 20x for Bybit's 0.001 BTC
   minimum order, 8 BTC signals had been skipped BELOW_MIN_ORDER_QTY; at 0.001 BTC the TP1/TP2 split is not possible so BTC
