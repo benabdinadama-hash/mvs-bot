@@ -34,7 +34,14 @@ const TAKER_FEE_PCT = 0.055; // percent, i.e. 0.00055 as a fraction
 // eating well over half the edge), not just "less than the 1.2 R:R
 // floor implies." Raise it if you want to be pickier about what fires
 // for real; this is a single constant to tune, not a code change.
-const MIN_NET_RR_AFTER_FEES = 0.6;
+// v10.51.0 (owner decision, 2026-12-24): lowered 0.6 -> 0.35. Evidence: the
+// skipped-signals journal (execution/shadow/skips-by-threshold.js) - of 30
+// resolved NET_RR skips, those with net R:R >= 0.3 were 10 trades, 0
+// stop-losses, +4.80 R; the 0.2-0.3 band was ~0 R and below 0.2 lost
+// (-0.89 R). 0.35 keeps a 0.05 buffer above that break-even band (7 trades,
+// 0 SL, +2.53 R). Small sample: re-run the script after 3-4 more weeks.
+// To roll back: set this single constant back to 0.6.
+const MIN_NET_RR_AFTER_FEES = 0.35;
 
 /**
  * Estimates the fee-adjusted R:R for the TP1 leg specifically — the leg

@@ -25,6 +25,13 @@ const { computeNetRR, MIN_NET_RR_AFTER_FEES } = require('./fee-estimate');
 // lecture, just so future-you remembers this was a deliberate call.
 const DRY_RUN = false;
 const MARGIN_PER_TRADE_USDT = 1.5;
+// v10.51.0 (owner decision, 2026-12-24): per-symbol margin override. Bybit's minimum
+// order for BTCUSDT is 0.001 BTC (minNotionalValue 5 USDT), about $47 of position at
+// $47k BTC = $2.35 margin at 20x - above the $1.5 default, so BTC signals were skipped
+// (BELOW_MIN_ORDER_QTY, 8 skips). BTC gets $3.5 (covers 0.7-confidence signals and BTC up
+// to ~$65k); every other symbol keeps MARGIN_PER_TRADE_USDT. To undo: set to {}.
+const MARGIN_OVERRIDE_USDT = { BTCUSDT: 3.5 };
+const marginFor = (bybitSymbol) => (MARGIN_OVERRIDE_USDT[bybitSymbol] > 0 ? MARGIN_OVERRIDE_USDT[bybitSymbol] : MARGIN_PER_TRADE_USDT);
 const MAX_LEVERAGE = 20;
 const MAX_CONCURRENT_TRADES = 3;
 // v10.26 FIX — the Telegram alert has always promised "TP1 (exit 50%,
@@ -68,10 +75,11 @@ const executeSignal = async (signal) => {
   const safeRiskMult = (typeof riskMult === 'number' && riskMult >= 0.1 && riskMult <= 1)
     ? riskMult
     : 1.0;
-  const effectiveMarginUsdt = parseFloat((MARGIN_PER_TRADE_USDT * safeRiskMult).toFixed(4));
+  const fullMarginUsdt = marginFor(bybitSymbol);
+  const effectiveMarginUsdt = parseFloat((fullMarginUsdt * safeRiskMult).toFixed(4));
   if (safeRiskMult < 1.0) {
     console.log(`${tag} Confidence-weighted sizing: riskMult ${safeRiskMult} → ` +
-      `$${effectiveMarginUsdt} margin (full size would be $${MARGIN_PER_TRADE_USDT}).`);
+      `$${effectiveMarginUsdt} margin (full size would be $${fullMarginUsdt}).`);
   }
 
   // 1. Kill switch — checked first, before any other work.
@@ -278,7 +286,7 @@ const executeSignal = async (signal) => {
   if (qty < instrument.minOrderQty) {
     console.error(`${tag} Computed qty ${qty} is below ${bybitSymbol}'s minimum order qty (${instrument.minOrderQty}). ` +
       `$${effectiveMarginUsdt} margin at ${leverage}x isn't enough for this symbol right now` +
-      `${safeRiskMult < 1.0 ? ` (reduced from $${MARGIN_PER_TRADE_USDT} by this signal's ${safeRiskMult} confidence multiplier)` : ''}. Skipping.`);
+      `${safeRiskMult < 1.0 ? ` (reduced from $${fullMarginUsdt} by this signal's ${safeRiskMult} confidence multiplier)` : ''}. Skipping.`);
     return { executed: false, reason: 'BELOW_MIN_ORDER_QTY' };
   }
 
@@ -307,7 +315,7 @@ const executeSignal = async (signal) => {
 
   const plan = {
     symbol: bybitSymbol, side, qty, leverage,
-    marginUsdt: effectiveMarginUsdt, fullMarginUsdt: MARGIN_PER_TRADE_USDT, riskMult: safeRiskMult,
+    marginUsdt: effectiveMarginUsdt, fullMarginUsdt, riskMult: safeRiskMult,
     notionalUsdt: parseFloat(notional.toFixed(2)),
     theoreticalEntryPrice: entryPrice, lastPrice, basisPct, slPrice: roundedSl, slDistancePct,
     estimatedLiqMovePct, safetyMarginPct,
@@ -386,4 +394,4 @@ const executeSignal = async (signal) => {
   }
 };
 
-module.exports = { executeSignal, DRY_RUN, MARGIN_PER_TRADE_USDT, MAX_LEVERAGE, MAX_CONCURRENT_TRADES, PARTIAL_EXIT_PCT };
+module.exports = { executeSignal, DRY_RUN, MARGIN_PER_TRADE_USDT, MARGIN_OVERRIDE_USDT, marginFor, MAX_LEVERAGE, MAX_CONCURRENT_TRADES, PARTIAL_EXIT_PCT };
