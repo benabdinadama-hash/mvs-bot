@@ -1,0 +1,42 @@
+name: MVS Live Replay
+# Read-only analysis. Replays backtest signals the way the live bot treats them
+# (live price = trigger-candle close, same gates). Commits nothing, places no orders.
+on:
+  workflow_dispatch:
+    inputs:
+      symbol:
+        description: 'Symbol(s), comma-separated (leave blank for all pairs in config.js SYMBOLS)'
+        required: false
+      days:
+        description: 'Days to replay (leave blank for config.BACKTEST_DAYS)'
+        required: false
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install
+      - name: Run backtest with live-style replay
+        env:
+          LIVE_REPLAY: 'true'
+          REPLAY_CAPITAL: '1000'
+          REPLAY_MARGIN_PCT: '1'
+        run: node backtest.js ${{ inputs.symbol }} ${{ inputs.days }}
+      - name: Show replay report in the log
+        if: always()
+        run: cat live-replay-report.txt 2>/dev/null || echo "no replay report produced"
+      - name: Collect reports
+        if: always()
+        run: |
+          mkdir -p /tmp/reports
+          cp live-replay-report.txt live-replay-rows.json backtest-report.txt backtest-report.json /tmp/reports/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: live-replay-report
+          path: /tmp/reports/
