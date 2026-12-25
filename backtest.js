@@ -970,6 +970,16 @@ const generateReport = (allTrades, requestedDays, funnelsBySymbol) => {
       fs.writeFileSync(path.join(__dirname, 'live-replay-report.txt'), rep.text);
       fs.writeFileSync(path.join(__dirname, 'live-replay-rows.json'), JSON.stringify(rows));
       console.log('\n📄 Saved live-replay-report.txt and live-replay-rows.json');
+      // v10.53: limit-order what-if (read-only, same env gate). Failure here never affects anything above.
+      try {
+        const lim = require('./limit-replay');
+        const limRep = lim.buildLimitReport(closedTrades, live15BySymbol, { config, core, computeSafeLeverage, computeNetRR }, { capital, marginPct, days });
+        console.log('\n' + limRep.text);
+        fs.writeFileSync(path.join(__dirname, 'limit-replay-report.txt'), limRep.text);
+        console.log('\n📄 Saved limit-replay-report.txt');
+      } catch (e2) {
+        console.error('⚠️ limit replay failed (live replay above is unaffected):', e2.message);
+      }
     } catch (e) {
       console.error('⚠️ live replay failed (normal backtest report above is unaffected):', e.message);
     }

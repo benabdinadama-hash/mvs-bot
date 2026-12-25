@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.52, current)
+## What changed since v10.0 (v10.3 → v10.53, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,10 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.53.0** — read-only: LIMIT-ORDER REPLAY (`limit-replay.js`, runs inside the same `LIVE_REPLAY=true` workflow, writes
+  `limit-replay-report.txt`). Compares today's market entry with a limit order resting after the signal (half-way / at the zone,
+  2h-24h expiry) and a hybrid (market when the gate passes, limit at zone for refused signals), with and without the net R:R gate,
+  counting unfilled orders and the winners they would have missed. Trading code untouched. Test: `node test-limit-replay.js`.
 - **v10.52.0** — read-only analysis tool, no trading code touched: LIVE-STYLE REPLAY (`live-replay.js`, hooked into
   `backtest.js` behind `LIVE_REPLAY=true`; workflow `mvs-live-replay.yml`). Replays every backtest signal the way the live
   bot treats it: live price = close of the trigger 15m bar, pastSl / 15%-remaining / net R:R gates, outcome walked from the
