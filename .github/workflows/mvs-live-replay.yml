@@ -30,11 +30,12 @@ jobs:
       - name: Show replay report in the log
         if: always()
         run: cat live-replay-report.txt 2>/dev/null || echo "no replay report produced"
+          echo; cat limit-replay-report.txt 2>/dev/null || echo "no limit report produced"
       - name: Collect reports
         if: always()
         run: |
           mkdir -p /tmp/reports
-          cp live-replay-report.txt live-replay-rows.json backtest-report.txt backtest-report.json /tmp/reports/ 2>/dev/null || true
+          cp live-replay-report.txt limit-replay-report.txt live-replay-rows.json backtest-report.txt backtest-report.json /tmp/reports/ 2>/dev/null || true
       - uses: actions/upload-artifact@v5
         if: always()
         with:
