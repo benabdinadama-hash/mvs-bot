@@ -169,6 +169,7 @@ const fetchHistory = async (symbol, interval, historyDays) => {
 // extra buffer of history for warmup, then only evaluate/open trades
 // within the actual requested `days` window — see backtestSymbol().
 const WARMUP_BUFFER_DAYS = 40; // covers the 34.2-day 4H warmup with margin
+const zoneCandsAll = []; // v10.54: only filled when LIVE_REPLAY=true (see zone-limit-replay.js)
 const backtestSymbol = async (symbol, data15m, data1h, data4h, data1d, data30m, evalWindowStartTime = 0) => {
   const trades = [];
   const cooldownMap = {};
@@ -412,6 +413,16 @@ const backtestSymbol = async (symbol, data15m, data1h, data4h, data1d, data30m, 
     const barsSince = Math.round((bar.time - lastSignalBar) / config.STRUCT_BAR_SECONDS);
     if (barsSince < config.SIGNAL_COOLDOWN_BARS) continue;
     funnel.cooldownOk++;
+
+    // v10.54: READ-ONLY candidate recorder for zone-limit-replay.js. Same gates as above, taken BEFORE the trigger candle.
+    if (process.env.LIVE_REPLAY === 'true') {
+      try {
+        const _slM = config.SL_ATR_MULT_MATRIX_ENABLED && config.SL_ATR_MULT_MATRIX[bestPivot.name] != null ? config.SL_ATR_MULT_MATRIX[bestPivot.name] : config.SL_ATR_MULT;
+        const _tp2M = config.TP2_MIN_EXTENSION_RR_MATRIX_ENABLED && config.TP2_MIN_EXTENSION_RR_MATRIX[symbol] != null ? config.TP2_MIN_EXTENSION_RR_MATRIX[symbol] : config.TP2_MIN_EXTENSION_RR;
+        const _lv = core.computeTradeLevels({ direction, entryPrice: bestFibLevel, swing: swing1h, atr: atr1h, vp: vp1h, slAtrMult: _slM, tp1RrFloor: config.TP1_RR_FLOOR, fibLevel500: fib.level500, tp2MinExtensionRR: _tp2M });
+        if (_lv) zoneCandsAll.push({ symbol, direction, time: bar.time, level: bestFibLevel, sl: _lv.slPrice, tp1: _lv.tp1Price, tp2: _lv.tp2Price });
+      } catch (_e) { /* analysis only: never affects the backtest */ }
+    }
 
     const entryZoneLow  = fib.zoneLow  - atr1h * 0.1;
     const entryZoneHigh = fib.zoneHigh + atr1h * 0.1;
@@ -979,6 +990,17 @@ const generateReport = (allTrades, requestedDays, funnelsBySymbol) => {
         console.log('\n📄 Saved limit-replay-report.txt');
       } catch (e2) {
         console.error('⚠️ limit replay failed (live replay above is unaffected):', e2.message);
+      }
+      // v10.54: pre-signal zone limit what-if (read-only).
+      try {
+        const zl = require('./zone-limit-replay');
+        const mrows = lr.buildRows(closedTrades, live15BySymbol, { config, core, computeSafeLeverage, computeNetRR });
+        const zRep = zl.buildZoneReport(zoneCandsAll, closedTrades, live15BySymbol, { config, core, computeSafeLeverage, computeNetRR }, { capital, marginPct, days, marketRows: mrows });
+        console.log('\n' + zRep.text);
+        fs.writeFileSync(path.join(__dirname, 'zone-limit-replay-report.txt'), zRep.text);
+        console.log('\n📄 Saved zone-limit-replay-report.txt');
+      } catch (e3) {
+        console.error('⚠️ zone limit replay failed (reports above are unaffected):', e3.message);
       }
     } catch (e) {
       console.error('⚠️ live replay failed (normal backtest report above is unaffected):', e.message);

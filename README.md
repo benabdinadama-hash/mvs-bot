@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.53, current)
+## What changed since v10.0 (v10.3 → v10.54, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,10 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.54.0** — read-only: PRE-SIGNAL ZONE LIMIT REPLAY (`zone-limit-replay.js`; recorder in `backtest.js` behind `LIVE_REPLAY=true`;
+  writes `zone-limit-replay-report.txt`). Rests a limit at every zone that passes all gates except the trigger candle, fills on touch,
+  and reports fills that later confirmed vs fills that NEVER confirmed (the real risk of resting orders), plus dollars at your size and
+  $1,000/1%, next to today's market entry. The normal backtest output is byte-identical with the flag on or off. Test: `node test-zone-limit-replay.js`.
 - **v10.53.0** — read-only: LIMIT-ORDER REPLAY (`limit-replay.js`, runs inside the same `LIVE_REPLAY=true` workflow, writes
   `limit-replay-report.txt`). Compares today's market entry with a limit order resting after the signal (half-way / at the zone,
   2h-24h expiry) and a hybrid (market when the gate passes, limit at zone for refused signals), with and without the net R:R gate,
