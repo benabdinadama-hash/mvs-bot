@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.54, current)
+## What changed since v10.0 (v10.3 → v10.55, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,11 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.55.0** — read-only: zone-limit replay made FAIR. v10.54 recorded zones only after the near-zone gate, which fires when the 1H wick has
+  ALREADY entered the zone, so a resting order was placed too late (495 of 557 orders ran away). Now `backtest.js` (LIVE_REPLAY=true only) also
+  records zones BEFORE price reaches them (the WAITING_FOR_ZONE zones; funnel counters restored, normal report byte-identical), orders are
+  placed once price is within N ATR of the zone, resting orders and open trades share the 3 slots (Bybit reserves margin for resting orders),
+  and `live-replay.js simulate()` understands `noFill` rows. Test: `node test-zone-limit-replay.js` (13) + `node test-live-replay.js` (12).
 - **v10.54.0** — read-only: PRE-SIGNAL ZONE LIMIT REPLAY (`zone-limit-replay.js`; recorder in `backtest.js` behind `LIVE_REPLAY=true`;
   writes `zone-limit-replay-report.txt`). Rests a limit at every zone that passes all gates except the trigger candle, fills on touch,
   and reports fills that later confirmed vs fills that NEVER confirmed (the real risk of resting orders), plus dollars at your size and

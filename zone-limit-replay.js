@@ -7,7 +7,10 @@
  * and reports confirmed fills and unconfirmed fills SEPARATELY, so you can see whether the unconfirmed ones lose more than
  * the confirmed ones win.
  *
- * Candidates are recorded by backtest.js (LIVE_REPLAY=true) on every 15m bar that passes every gate EXCEPT the trigger.
+ * Candidates are recorded by backtest.js (LIVE_REPLAY=true) on every 15m bar that passes every gate EXCEPT the trigger AND, since
+ * v10.55, EXCEPT the near-zone proximity gate (pre=true: price not yet at the zone). The near-zone gate fires when the 1H wick has
+ * ALREADY entered the zone, so an order placed only then is placed too late (v10.54 result: 495 of 557 ran away). Pre-zone candidates
+ * are the zones the bot already knows about while it shows WAITING_FOR_ZONE.
  *   order  = first sighting of (symbol, direction, zone level within tolPct); levels (SL/TP1/TP2) frozen at first sighting
  *   active = until placeTime+maxBars, or lastSeen+CANCEL_GAP_BARS (the bot stops seeing the zone -> cancel)
  *   fill   = a bar trades through the level (conservative: if that bar also reaches the stop => stop-loss; TP1 in the fill bar ignored)
@@ -36,8 +39,8 @@ const buildOrders = (cands, tolPct = TOL_PCT) => {
   for (const c of sorted) {
     const key = c.symbol + '|' + c.direction;
     const a = active[key];
-    if (a && Math.abs(c.level - a.level) / a.level <= tolPct && c.time - a.lastSeen <= (CANCEL_GAP_BARS + 4) * BAR) { a.lastSeen = c.time; continue; }
-    const o = { symbol: c.symbol, direction: c.direction, placeTime: c.time, lastSeen: c.time, level: c.level, sl: c.sl, tp1: c.tp1, tp2: c.tp2 };
+    if (a && Math.abs(c.level - a.level) / a.level <= tolPct && c.time - a.lastSeen <= (CANCEL_GAP_BARS + 4) * BAR) { a.lastSeen = c.time; a.points.push({ time: c.time, px: c.px, atr: c.atr }); continue; }
+    const o = { symbol: c.symbol, direction: c.direction, placeTime: c.time, lastSeen: c.time, level: c.level, sl: c.sl, tp1: c.tp1, tp2: c.tp2, atr: c.atr, px: c.px, points: [{ time: c.time, px: c.px, atr: c.atr }] };
     active[key] = o; orders.push(o);
   }
   return orders;
@@ -45,49 +48,61 @@ const buildOrders = (cands, tolPct = TOL_PCT) => {
 
 const evaluate = (orders, signals, bars15BySymbol, deps, variant) => {
   const { config, core, computeSafeLeverage, computeNetRR } = deps;
-  const { maxBars } = variant;
-  const counts = { orders: 0, filled: 0, ranAway: 0, expired: 0, noData: 0, skippedPastSl: 0, confirmed: 0, unconfirmed: 0 };
-  const rows = [];
-  for (const o of orders) {
-    const bars = bars15BySymbol[o.symbol];
+  const { maxBars, maxDistAtr = Infinity } = variant;
+  const counts = { orders: 0, filled: 0, ranAway: 0, expired: 0, noData: 0, skippedPastSl: 0, skippedFar: 0, confirmed: 0, unconfirmed: 0 };
+  const rows = [];   // FILLED trades only (uncapped statistics)
+  const slots = [];  // every placed order, filled or not, for the slot-aware dollar simulation
+  for (const o0 of orders) {
+    const bars = bars15BySymbol[o0.symbol];
     if (!bars) continue;
+    // With a distance limit the order is placed on the FIRST bar of the episode where price is within maxDistAtr ATR of the level
+    // (the zone is known earlier, but the bot only rests the order once price is that close).
+    let o = o0;
+    if (maxDistAtr !== Infinity) {
+      const pt = o0.points.find((p) => p.atr > 0 && Math.abs(p.px - o0.level) / p.atr <= maxDistAtr);
+      if (!pt) { counts.skippedFar++; continue; }
+      o = { ...o0, placeTime: pt.time };
+    }
     const idx = findIdx(bars, o.placeTime);
     if (idx < 0) continue;
-    counts.orders++;
     const dir = o.direction === 'BUY' ? 1 : -1;
+    const close = bars[idx].close;
+    counts.orders++;
     const windowBars = Math.max(1, Math.min(maxBars, Math.floor((o.lastSeen + CANCEL_GAP_BARS * BAR - o.placeTime) / BAR)));
     const t = { symbol: o.symbol, direction: o.direction, origSlPrice: o.sl, tp1Price: o.tp1, tp2Price: o.tp2, entryPrice: o.level };
-    const close = bars[idx].close;
-    if (dir === 1 ? close <= o.sl : close >= o.sl) { counts.skippedPastSl++; continue; }
+    if (dir === 1 ? close <= o.sl : close >= o.sl) { counts.skippedPastSl++; counts.orders--; continue; }
     const alreadyThrough = dir === 1 ? close <= o.level : close >= o.level;
     let fill;
     if (alreadyThrough) fill = { status: 'filled', fillIdx: idx, stoppedInFillBar: false };
     else fill = limitMod.tryFill(t, bars, idx, o.level, windowBars);
-    if (fill.status === 'ran_away') { counts.ranAway++; continue; }
-    if (fill.status === 'expired') { counts.expired++; continue; }
-    if (fill.status === 'no_data') { counts.noData++; continue; }
     const L = o.level;
     const lev = computeSafeLeverage(L, o.sl, 20).leverage;
     const n = computeNetRR({ entryPrice: L, slPrice: o.sl, tpPrice: o.tp1, marginUsdt: 1, leverage: lev });
+    const base = {
+      symbol: o.symbol, direction: o.direction, entryTime: o.placeTime, fireTime: o.placeTime, zoneEntry: L, live: L, sl: o.sl, tp1: o.tp1,
+      riskMult: 1, pastSl: false, stale: false, pctRemaining: null, netRR: n ? n.netRR : null, leverage: lev,
+      riskDistPct: Math.abs(L - o.sl) / L, zoneRR: null, zoneResult: null, zoneExitTime: null, zoneLeverage: lev, zoneRiskDistPct: Math.abs(L - o.sl) / L,
+    };
+    if (fill.status === 'ran_away' || fill.status === 'expired' || fill.status === 'no_data') {
+      if (fill.status === 'ran_away') counts.ranAway++; else if (fill.status === 'expired') counts.expired++; else counts.noData++;
+      const endTime = fill.status === 'ran_away' ? bars[fill.fillIdx].time + BAR : o.placeTime + windowBars * BAR;
+      slots.push({ ...base, noFill: true, liveRR: 0, liveExitTime: endTime, liveResult: 'NOFILL', liveTp1Hit: null, liveRr1: null });
+      continue;
+    }
     const res = fill.stoppedInFillBar
       ? { result: 'SL', rr: -1, exitTime: bars[fill.fillIdx].time + BAR, tp1Hit: false, rr1: 0 }
       : lr.walkLive(t, bars, fill.fillIdx, L, config, core);
-    const fillTime = bars[fill.fillIdx].time + (alreadyThrough ? BAR : 0);
     const winEnd = o.placeTime + (windowBars + 16) * BAR;
     const confirmed = signals.some((s) => s.symbol === o.symbol && s.direction === o.direction
       && Math.abs(s.entryPrice - L) / L <= TOL_PCT && s.entryTime >= o.placeTime && s.entryTime <= winEnd);
     counts.filled++;
     if (confirmed) counts.confirmed++; else counts.unconfirmed++;
-    rows.push({
-      symbol: o.symbol, direction: o.direction, entryTime: fillTime, fireTime: fillTime, zoneEntry: L, live: L, sl: o.sl, tp1: o.tp1,
-      riskMult: 1, pastSl: false, stale: false, pctRemaining: null, netRR: n ? n.netRR : null, leverage: lev,
-      riskDistPct: Math.abs(L - o.sl) / L, zoneRR: null, zoneResult: null, zoneExitTime: null, zoneLeverage: lev, zoneRiskDistPct: Math.abs(L - o.sl) / L,
-      liveResult: res ? res.result : null, liveRR: res ? res.rr : null, liveExitTime: res ? res.exitTime : null,
-      liveTp1Hit: res ? res.tp1Hit : null, liveRr1: res ? res.rr1 : null, confirmed,
-    });
+    const row = { ...base, liveResult: res ? res.result : null, liveRR: res ? res.rr : null, liveExitTime: res ? res.exitTime : null,
+      liveTp1Hit: res ? res.tp1Hit : null, liveRr1: res ? res.rr1 : null, confirmed, pre: !!o.pre };
+    rows.push(row); slots.push(row);
   }
-  rows.sort((a, b) => a.fireTime - b.fireTime);
-  return { rows, counts };
+  rows.sort((a, b) => a.fireTime - b.fireTime); slots.sort((a, b) => a.fireTime - b.fireTime);
+  return { rows, slots, counts };
 };
 
 const groupStats = (rows) => {
@@ -103,55 +118,60 @@ const pad = (s, n) => String(s).padStart(n);
 const buildZoneReport = (cands, signals, bars15BySymbol, deps, o = {}) => {
   const { capital = 1000, marginPct = 1, days = '?', actualMargin = 1.5, btcMargin = 3.5, makerFeePct = 0.02, takerFeePct = 0.055, marketRows = null } = o;
   const orders = buildOrders(cands);
-  const variants = o.variants || [{ maxBars: 32, name: 'zone limit, 8h' }, { maxBars: 96, name: 'zone limit, 24h' }, { maxBars: 192, name: 'zone limit, 48h' }];
+  const variants = o.variants || [
+    { maxBars: 96, maxDistAtr: 1, name: 'limit 24h, <=1 ATR away' }, { maxBars: 96, maxDistAtr: 2, name: 'limit 24h, <=2 ATR away' },
+    { maxBars: 96, maxDistAtr: 4, name: 'limit 24h, <=4 ATR away' }, { maxBars: 96, name: 'limit 24h, any distance' },
+    { maxBars: 32, maxDistAtr: 2, name: 'limit 8h, <=2 ATR away' }, { maxBars: 192, maxDistAtr: 2, name: 'limit 48h, <=2 ATR away' },
+  ];
   const fee = (makerFeePct + takerFeePct) / 2;
   const simAct = { marginUsd: actualMargin, marginOverrides: { 'BTC-USDT': btcMargin }, btcRules: true, capital: 5, takerFeePct: fee };
+  const preN = cands.filter((c) => c.pre).length;
   const L = [];
   L.push('═══════════════════════════════════════════════════════════════════════');
-  L.push(` MVS PRE-SIGNAL ZONE LIMIT REPLAY — ${days} days. A limit rests at every qualifying zone BEFORE the trigger candle.`);
-  L.push(` Candidate bars recorded: ${cands.length}; distinct zone orders: ${orders.length}. Entry maker ${makerFeePct}%, exit taker ${takerFeePct}%.`);
+  L.push(` MVS PRE-SIGNAL ZONE LIMIT REPLAY (v10.55, fair version) — ${days} days.`);
+  L.push(` A limit rests at every zone that passes all gates except the trigger candle AND the near-zone gate (the zones the bot shows as WAITING_FOR_ZONE).`);
+  L.push(` Candidate bars: ${cands.length} (${preN} before price reached the zone); distinct zone orders: ${orders.length}. Entry maker ${makerFeePct}%, exit taker ${takerFeePct}%.`);
   L.push(' Fills on zones that later confirm AND on zones that never do are both counted — that is the whole point of this test.');
   L.push('═══════════════════════════════════════════════════════════════════════');
   const results = [];
-  for (const v of variants) {
-    const { rows, counts } = evaluate(orders, signals, bars15BySymbol, deps, v);
-    results.push({ ...v, rows, counts });
-  }
+  for (const v of variants) results.push({ ...v, ...evaluate(orders, signals, bars15BySymbol, deps, v) });
   L.push('');
   L.push('A) WHAT HAPPENS TO THE ORDERS');
-  L.push('  variant           | orders | filled | ran-away | expired | fills confirmed later | fills never confirmed');
-  for (const r of results) L.push(`  ${r.name.padEnd(17)} | ${pad(r.counts.orders, 6)} | ${pad(r.counts.filled, 6)} | ${pad(r.counts.ranAway, 8)} | ${pad(r.counts.expired, 7)} | ${pad(r.counts.confirmed, 21)} | ${pad(r.counts.unconfirmed, 21)}`);
+  L.push('  variant                   | orders | filled | ran-away | expired | too far | fills confirmed later | fills never confirmed');
+  for (const r of results) L.push(`  ${r.name.padEnd(25)} | ${pad(r.counts.orders, 6)} | ${pad(r.counts.filled, 6)} | ${pad(r.counts.ranAway, 8)} | ${pad(r.counts.expired, 7)} | ${pad(r.counts.skippedFar, 7)} | ${pad(r.counts.confirmed, 21)} | ${pad(r.counts.unconfirmed, 21)}`);
   L.push('');
-  L.push('B) THE KEY CHECK — confirmed fills vs never-confirmed fills (R = multiples of planned risk, before fees, every filled order, no concurrency cap)');
-  L.push('  variant           | group           |   n | SL | win%  | total R | avg R');
+  L.push('B) THE KEY CHECK — confirmed vs never-confirmed fills (R = multiples of planned risk, before fees, every filled order, NO slot cap)');
+  L.push('  variant                   | group           |   n | SL | win%  | total R | avg R');
   for (const r of results) {
     for (const [name, rows] of [['confirmed', r.rows.filter((x) => x.confirmed)], ['never confirmed', r.rows.filter((x) => !x.confirmed)], ['ALL fills', r.rows]]) {
       const g = groupStats(rows);
-      L.push(`  ${r.name.padEnd(17)} | ${name.padEnd(15)} | ${pad(g.n, 3)} | ${pad(g.sl, 2)} | ${pad(f2(g.winRate), 5)} | ${pad(f2(g.totR), 7)} | ${pad(f2(g.avgR), 5)}`);
+      L.push(`  ${r.name.padEnd(25)} | ${name.padEnd(15)} | ${pad(g.n, 3)} | ${pad(g.sl, 2)} | ${pad(f2(g.winRate), 5)} | ${pad(f2(g.totR), 7)} | ${pad(f2(g.avgR), 5)}`);
     }
   }
   L.push('');
-  L.push('C) DOLLARS (max 3 open, one per symbol, fees included), your actual size and $' + capital + ' at ' + marginPct + '%');
-  L.push('  variant           | gate | trades | /week | win%  | SL | net $ (your size) | avg R | $1000 net | return% | maxDD%');
+  L.push('C) DOLLARS — max 3 slots shared by resting orders AND open trades (Bybit reserves margin for resting orders), one per symbol,');
+  L.push('   fees included; your actual size and $' + capital + ' at ' + marginPct + '%');
+  L.push('  variant                   | gate | trades | /week | win%  | SL | net $ (your size) | avg R | $1000 net | return% | maxDD%');
   for (const r of results) {
     for (const g of [0.35, 0]) {
-      const a = lr.simulate(r.rows, { ...simAct, mode: 'live', minNetRR: g });
-      const b = lr.simulate(r.rows, { mode: 'live', minNetRR: g, capital, marginPct, takerFeePct: fee });
-      L.push(`  ${r.name.padEnd(17)} | ${pad(g, 4)} | ${pad(a.trades, 6)} | ${pad(f2(a.perWeek), 5)} | ${pad(f2(a.winRate), 5)} | ${pad(a.stopLosses, 2)} | ${pad(f2(a.netUsd), 17)} | ${pad(a.trades ? f2(a.netR / a.trades) : '0.00', 5)} | ${pad(f2(b.netUsd), 9)} | ${pad(f2(b.returnPct), 7)} | ${pad(f2(b.maxDdPct), 6)}`);
+      const a = lr.simulate(r.slots, { ...simAct, mode: 'live', minNetRR: g });
+      const b = lr.simulate(r.slots, { mode: 'live', minNetRR: g, capital, marginPct, takerFeePct: fee });
+      L.push(`  ${r.name.padEnd(25)} | ${pad(g, 4)} | ${pad(a.trades, 6)} | ${pad(f2(a.perWeek), 5)} | ${pad(f2(a.winRate), 5)} | ${pad(a.stopLosses, 2)} | ${pad(f2(a.netUsd), 17)} | ${pad(a.trades ? f2(a.netR / a.trades) : '0.00', 5)} | ${pad(f2(b.netUsd), 9)} | ${pad(f2(b.returnPct), 7)} | ${pad(f2(b.maxDdPct), 6)}`);
     }
   }
   if (marketRows) {
-    L.push('  --- for comparison, today\'s MARKET entry from the signal list (same fee model as live):');
+    L.push('  --- for comparison, today\'s MARKET entry from the signal list:');
     for (const g of [0.35, 0]) {
       const a = lr.simulate(marketRows, { ...simAct, takerFeePct, mode: 'live', minNetRR: g });
       const b = lr.simulate(marketRows, { mode: 'live', minNetRR: g, capital, marginPct, takerFeePct });
-      L.push(`  ${'MARKET (today)'.padEnd(17)} | ${pad(g, 4)} | ${pad(a.trades, 6)} | ${pad(f2(a.perWeek), 5)} | ${pad(f2(a.winRate), 5)} | ${pad(a.stopLosses, 2)} | ${pad(f2(a.netUsd), 17)} | ${pad(a.trades ? f2(a.netR / a.trades) : '0.00', 5)} | ${pad(f2(b.netUsd), 9)} | ${pad(f2(b.returnPct), 7)} | ${pad(f2(b.maxDdPct), 6)}`);
+      L.push(`  ${'MARKET (today)'.padEnd(25)} | ${pad(g, 4)} | ${pad(a.trades, 6)} | ${pad(f2(a.perWeek), 5)} | ${pad(f2(a.winRate), 5)} | ${pad(a.stopLosses, 2)} | ${pad(f2(a.netUsd), 17)} | ${pad(a.trades ? f2(a.netR / a.trades) : '0.00', 5)} | ${pad(f2(b.netUsd), 9)} | ${pad(f2(b.returnPct), 7)} | ${pad(f2(b.maxDdPct), 6)}`);
     }
   }
   L.push('');
-  L.push('How to read: if "never confirmed" fills have clearly negative avg R and cancel out the confirmed ones, resting orders at zones do NOT work.');
-  L.push('If ALL fills stay positive after fees with sane drawdown, a pre-signal zone limit is worth designing. Small counts are noise.');
-  L.push('Honest limits: riskMult=1 here (pre-trigger patterns unknown) so $ at your size are slightly optimistic; R figures are exact for the rules above.');
+  L.push('How to read: B tells you whether resting at a zone is a good trade (never-confirmed fills must not erase the confirmed ones).');
+  L.push('C tells you what a 3-slot account could actually do with it (orders compete for slots in time order, which is a simple, not an optimal, choice).');
+  L.push('Honest limits: riskMult=1 (pre-trigger patterns unknown) so $ at your size are slightly optimistic; R figures are exact for the rules above;');
+  L.push('no queue priority; SL/TP frozen at first sighting; the engine records candidates only while no trade is open on that symbol. Small counts are noise.');
   return { text: L.join('\n'), results, orders };
 };
 

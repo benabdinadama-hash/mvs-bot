@@ -59,9 +59,39 @@ t('SELL mirror', () => {
   const { rows } = zl.evaluate(zl.buildOrders([c]), [], { 'X-USDT': bars }, deps, { maxBars: 32 });
   assert.strictEqual(rows[0].live, 100); assert.ok(rows[0].liveRR > 0);
 });
+
+const lrm = require('./live-replay');
+t('orders too far from price are skipped when maxDistAtr is set', () => {
+  const bars = [bar(0, 110, 110.5, 109.5, 110), bar(1, 110, 110.2, 99.9, 100.2)];
+  const c = cand(0, { atr: 1, px: 110 });
+  const far = zl.evaluate(zl.buildOrders([c]), [], { 'X-USDT': bars }, deps, { maxBars: 32, maxDistAtr: 2 });
+  assert.strictEqual(far.counts.skippedFar, 1); assert.strictEqual(far.counts.orders, 0);
+  // same zone, but price comes within 2 ATR later in the episode: the order is placed THEN (not at the far first sighting)
+  const bars2 = [bar(0, 110, 110.5, 109.5, 110), bar(1, 110, 110.2, 101.5, 101.8), bar(2, 101.8, 102, 99.9, 100.2), bar(3, 100.2, 105, 100.1, 104.8), bar(4, 104.8, 109, 104, 108.5)];
+  const near = zl.evaluate(zl.buildOrders([c, cand(1, { atr: 1, px: 101.8 })]), [], { 'X-USDT': bars2 }, deps, { maxBars: 32, maxDistAtr: 2 });
+  assert.strictEqual(near.counts.orders, 1); assert.strictEqual(near.counts.filled, 1); assert.strictEqual(near.slots[0].fireTime, T0 + 1 * 900);
+  const any = zl.evaluate(zl.buildOrders([c]), [], { 'X-USDT': bars }, deps, { maxBars: 32 });
+  assert.strictEqual(any.counts.orders, 1);
+});
+t('an unfilled resting order is a noFill slot row and a filled one is a trade row', () => {
+  const bars = [bar(0, 102, 102.5, 101.5, 102), bar(1, 102, 104.5, 101.8, 104.2)];
+  const r = zl.evaluate(zl.buildOrders([cand(0)]), [], { 'X-USDT': bars }, deps, { maxBars: 32 });
+  assert.strictEqual(r.rows.length, 0); assert.strictEqual(r.slots.length, 1); assert.strictEqual(r.slots[0].noFill, true);
+});
+t('resting orders hold slots: with 3 slots, a 4th symbol is refused until one is released; noFill earns and costs $0', () => {
+  const mk = (sym, i, exit, nf) => ({ symbol: sym, direction: 'BUY', entryTime: T0 + i, fireTime: T0 + i, zoneEntry: 100, live: 100, sl: 98, tp1: 104, riskMult: 1,
+    pastSl: false, stale: false, netRR: 1, leverage: 20, riskDistPct: 0.02, liveResult: nf ? 'NOFILL' : 'TP1+TP2', liveRR: nf ? 0 : 1.5, liveExitTime: T0 + exit,
+    liveTp1Hit: true, liveRr1: 1, noFill: !!nf });
+  const rows = [mk('A', 1, 5000, true), mk('B', 2, 5000, true), mk('C', 3, 5000, true), mk('D', 4, 6000, false)];
+  const s = lrm.simulate(rows, { mode: 'live', minNetRR: 0, marginUsd: 1.5, capital: 5 });
+  assert.strictEqual(s.trades, 0); assert.strictEqual(s.skipped.maxOpen, 1);
+  const rows2 = [mk('A', 1, 5000, true), mk('D', 6000, 7000, false)];
+  const s2 = lrm.simulate(rows2, { mode: 'live', minNetRR: 0, marginUsd: 1.5, capital: 5 });
+  assert.strictEqual(s2.trades, 1); assert.strictEqual(s2.netUsd > 0, true);
+});
 t('report builds on synthetic data and contains the key sections', () => {
   const bars = []; for (let i = 0; i < 60; i++) bars.push(bar(i, 101, 101.5, i === 3 ? 99.8 : 100.6, 101));
   const rep = zl.buildZoneReport([cand(0), cand(1)], [], { 'X-USDT': bars }, deps, { days: 3 });
-  assert.ok(rep.text.includes('THE KEY CHECK') && rep.text.includes('never confirmed') && rep.text.includes('DOLLARS'));
+  assert.ok(rep.text.includes('KEY CHECK') && rep.text.includes('never confirmed') && rep.text.includes('DOLLARS'));
 });
 console.log(`✅ ${n} tests passed`);
