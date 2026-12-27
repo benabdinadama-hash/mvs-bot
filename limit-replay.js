@@ -137,19 +137,22 @@ const buildLimitReport = (trades, bars15BySymbol, deps, o = {}) => {
     const { rows, counts, lost } = limitRows(trades, bars15BySymbol, deps, v);
     results.push({ ...v, rows, counts, lost, res: run(v.name, rows, v.f === 0 ? takerFeePct : makerFeePct) });
   }
-  // HYBRID (market when it passes the gate, limit at zone 8h for refused signals)
+  // HYBRIDS (market when it passes the gate; for signals the gate refuses, rest a limit instead): at the zone, and (v10.61) half-way back, 8h
   const market = results[0];
-  const lim8 = results.find((v) => v.f === 1 && v.maxBars === 32);
-  const hybridRes = {};
-  for (const g of gates) {
-    const rows = hybridRows(market.rows, lim8.rows, g);
-    const fee = (0.5 * takerFeePct + 0.5 * makerFeePct + takerFeePct) / 2;
-    hybridRes[g] = {
-      a: lr.simulate(rows, { ...simAct, mode: 'live', minNetRR: 0, takerFeePct: fee }),
-      b: lr.simulate(rows, { mode: 'live', minNetRR: 0, capital, marginPct, takerFeePct: fee }),
-    };
-  }
-  results.push({ name: 'HYBRID: market if gate ok, else limit@zone 8h', counts: { signals: market.counts.signals, filled: '-', ranAway: '-', expired: '-' }, res: hybridRes, lost: {} });
+  const addHybrid = (limVariant, name) => {
+    const hybridRes = {};
+    for (const g of gates) {
+      const rows = hybridRows(market.rows, limVariant.rows, g);
+      const fee = (0.5 * takerFeePct + 0.5 * makerFeePct + takerFeePct) / 2;
+      hybridRes[g] = {
+        a: lr.simulate(rows, { ...simAct, mode: 'live', minNetRR: 0, takerFeePct: fee }),
+        b: lr.simulate(rows, { mode: 'live', minNetRR: 0, capital, marginPct, takerFeePct: fee }),
+      };
+    }
+    results.push({ name, counts: { signals: market.counts.signals, filled: '-', ranAway: '-', expired: '-' }, res: hybridRes, lost: {} });
+  };
+  addHybrid(results.find((v) => v.f === 1 && v.maxBars === 32), 'HYBRID: mkt ok, else lim@zone 8h');
+  addHybrid(results.find((v) => v.f === 0.5 && v.maxBars === 32), 'HYBRID: mkt ok, else lim half 8h');
   L.push('RESULTS'); L.push('');
   for (const g of gates) { table(g); L.push(''); }
   L.push('WHAT THE UNFILLED LIMIT ORDERS WOULD HAVE MADE (their zone-entry R, summed) — the "missed winners" check:');

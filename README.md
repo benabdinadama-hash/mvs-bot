@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.60, current)
+## What changed since v10.0 (v10.3 → v10.63, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,14 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.63.0** — LIVE CHANGE (owner decision 2026-12-27): `MIN_REMAINING_PCT` 0.15 -> 0.3 in `execution/execute-signal.js` (the "price already ran past the setup" gate),
+  on top of v10.62's net R:R gate 0. Replay (720d, gate 0): entries with <30% of the move left = 46 trades, -0.08 R; >=30% = 47 trades, +7.70 R (avg ~0.16 R),
+  consistent in both halves of the period but chosen post hoc on a small sample. Rollback: set it back to 0.15. Nothing else changed.
+- **v10.62.0** — LIVE CHANGE (owner decision 2026-12-27): `MIN_NET_RR_AFTER_FEES` 0.35 -> 0 in `execution/fee-estimate.js` (one constant; used by the execution gate,
+  the alert text and the GWP-feed price gate; comparison is strict `<`, so only net-negative trades are refused). Replay: ~86 trades per 720 days instead of ~23 at
+  similar dollars, ~0.05-0.1 R per trade, slippage not modelled. Rollback: set it back to 0.35. Nothing else changed.
+- **v10.61.0** — read-only: `limit-replay.js` report gains a second HYBRID row (market when the gate passes, otherwise a limit HALF-WAY back to the zone,
+  8h) next to the existing one at the zone, answering "add limit orders on top of the existing market orders". Test: `node test-limit-replay.js` (10).
 - **v10.60.0** — read-only: fixes the v10.59 "why not covered" classification (it checked "zone appeared later" before "zone existed earlier then lapsed",
   and the zone always exists at the trigger bar, so all 75 uncovered signals were labelled "late"; the label was not informative) and adds section E:
   coverage as a function of how long the bot keeps a resting order after the zone stops qualifying (1h/3h/6h/12h). Test: `node test-zone-limit-replay.js` (16).

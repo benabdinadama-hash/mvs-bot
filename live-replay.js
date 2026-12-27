@@ -18,7 +18,7 @@
  */
 'use strict';
 
-const MIN_REMAINING_PCT = 0.15; // same as execute-signal.js
+const MIN_REMAINING_PCT = 0.15; // v10.63: NOTE live execute-signal.js is now 0.3; this analysis file keeps 0.15 so past reports stay comparable
 const FIRE_DELAY_SEC = 900;     // trigger bar is 15m: the live bot sees it right after the bar closes
 const MAX_LEVERAGE = 20;
 
