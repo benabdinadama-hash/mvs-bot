@@ -48,7 +48,7 @@ const buildOrders = (cands, tolPct = TOL_PCT) => {
 
 const evaluate = (orders, signals, bars15BySymbol, deps, variant) => {
   const { config, core, computeSafeLeverage, computeNetRR } = deps;
-  const { maxBars, maxDistAtr = Infinity } = variant;
+  const { maxBars, maxDistAtr = Infinity, keepPastTp1 = false } = variant;
   const counts = { orders: 0, filled: 0, ranAway: 0, expired: 0, noData: 0, skippedPastSl: 0, skippedFar: 0, confirmed: 0, unconfirmed: 0 };
   const rows = [];   // FILLED trades only (uncapped statistics)
   const slots = [];  // every placed order, filled or not, for the slot-aware dollar simulation
@@ -74,7 +74,7 @@ const evaluate = (orders, signals, bars15BySymbol, deps, variant) => {
     const alreadyThrough = dir === 1 ? close <= o.level : close >= o.level;
     let fill;
     if (alreadyThrough) fill = { status: 'filled', fillIdx: idx, stoppedInFillBar: false };
-    else fill = limitMod.tryFill(t, bars, idx, o.level, windowBars);
+    else fill = limitMod.tryFill(t, bars, idx, o.level, windowBars, { cancelOnTp1: !keepPastTp1 });
     const L = o.level;
     const lev = computeSafeLeverage(L, o.sl, 20).leverage;
     const n = computeNetRR({ entryPrice: L, slPrice: o.sl, tpPrice: o.tp1, marginUsdt: 1, leverage: lev });
@@ -191,16 +191,17 @@ const buildZoneReport = (cands, signals, bars15BySymbol, deps, o = {}) => {
   const { capital = 1000, marginPct = 1, days = '?', actualMargin = 1.5, btcMargin = 3.5, makerFeePct = 0.02, takerFeePct = 0.055, marketRows = null } = o;
   const orders = buildOrders(cands);
   const variants = o.variants || [
-    { maxBars: 96, maxDistAtr: 1, name: 'limit 24h, <=1 ATR away' }, { maxBars: 96, maxDistAtr: 2, name: 'limit 24h, <=2 ATR away' },
-    { maxBars: 96, maxDistAtr: 4, name: 'limit 24h, <=4 ATR away' }, { maxBars: 96, name: 'limit 24h, any distance' },
-    { maxBars: 32, maxDistAtr: 2, name: 'limit 8h, <=2 ATR away' }, { maxBars: 192, maxDistAtr: 2, name: 'limit 48h, <=2 ATR away' },
+    { maxBars: 96, maxDistAtr: 1, keepPastTp1: true, name: 'keep 24h, <=1 ATR' }, { maxBars: 96, maxDistAtr: 2, keepPastTp1: true, name: 'keep 24h, <=2 ATR' },
+    { maxBars: 96, maxDistAtr: 4, keepPastTp1: true, name: 'keep 24h, <=4 ATR' }, { maxBars: 96, keepPastTp1: true, name: 'keep 24h, any distance' },
+    { maxBars: 192, keepPastTp1: true, name: 'keep 48h, any distance' }, { maxBars: 96, name: 'cancel@TP1 24h, any dist' },
   ];
   const fee = (makerFeePct + takerFeePct) / 2;
   const simAct = { marginUsd: actualMargin, marginOverrides: { 'BTC-USDT': btcMargin }, btcRules: true, capital: 5, takerFeePct: fee };
   const preN = cands.filter((c) => c.pre).length;
+  const weeks = Math.max(1, Number(days) / 7 || 1);
   const L = [];
   L.push('═══════════════════════════════════════════════════════════════════════');
-  L.push(` MVS PRE-SIGNAL ZONE LIMIT REPLAY (v10.55, fair version) — ${days} days.`);
+  L.push(` MVS PRE-SIGNAL ZONE LIMIT REPLAY (v10.57) — ${days} days.`);
   L.push(` A limit rests at every zone that passes all gates except the trigger candle AND the near-zone gate (the zones the bot shows as WAITING_FOR_ZONE).`);
   L.push(` Candidate bars: ${cands.length} (${preN} before price reached the zone); distinct zone orders: ${orders.length}. Entry maker ${makerFeePct}%, exit taker ${takerFeePct}%.`);
   L.push(' Fills on zones that later confirm AND on zones that never do are both counted — that is the whole point of this test.');
@@ -213,11 +214,11 @@ const buildZoneReport = (cands, signals, bars15BySymbol, deps, o = {}) => {
   for (const r of results) L.push(`  ${r.name.padEnd(25)} | ${pad(r.counts.orders, 6)} | ${pad(r.counts.filled, 6)} | ${pad(r.counts.ranAway, 8)} | ${pad(r.counts.expired, 7)} | ${pad(r.counts.skippedFar, 7)} | ${pad(r.counts.confirmed, 21)} | ${pad(r.counts.unconfirmed, 21)}`);
   L.push('');
   L.push('B) THE KEY CHECK — confirmed vs never-confirmed fills (R = multiples of planned risk, before fees, every filled order, NO slot cap)');
-  L.push('  variant                   | group           |   n | SL | win%  | total R | avg R');
+  L.push('  variant                   | group           |   n | /week | SL | win%  | total R | avg R');
   for (const r of results) {
     for (const [name, rows] of [['confirmed', r.rows.filter((x) => x.confirmed)], ['never confirmed', r.rows.filter((x) => !x.confirmed)], ['ALL fills', r.rows]]) {
       const g = groupStats(rows);
-      L.push(`  ${r.name.padEnd(25)} | ${name.padEnd(15)} | ${pad(g.n, 3)} | ${pad(g.sl, 2)} | ${pad(f2(g.winRate), 5)} | ${pad(f2(g.totR), 7)} | ${pad(f2(g.avgR), 5)}`);
+      L.push(`  ${r.name.padEnd(25)} | ${name.padEnd(15)} | ${pad(g.n, 3)} | ${pad(f2(g.n / weeks), 5)} | ${pad(g.sl, 2)} | ${pad(f2(g.winRate), 5)} | ${pad(f2(g.totR), 7)} | ${pad(f2(g.avgR), 5)}`);
     }
   }
   L.push('');

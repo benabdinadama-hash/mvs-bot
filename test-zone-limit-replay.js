@@ -100,6 +100,15 @@ t('touch audit buckets signals by how long before the trigger the level was avai
   assert.deepStrictEqual(sizes, [1, 1, 1, 0, 1, 1]); // [trigger bar, 1-8, 9-32, 33-96, after, never]
   assert.ok(zl.auditReport(groups).join('\n').includes('TOUCH AUDIT'));
 });
+
+t('keepPastTp1: price passes TP1 first, comes back to the zone later => still fills (cancel@TP1 would have dropped it)', () => {
+  const bars = [bar(0, 102, 102.5, 101.5, 102), bar(1, 102, 104.5, 101.8, 104.2), bar(2, 104.2, 104.4, 99.9, 100.4), bar(3, 100.4, 104.5, 100.3, 104.2), bar(4, 104.2, 108.5, 104, 108.3)];
+  const o = zl.buildOrders([cand(0), cand(1), cand(2)]);
+  const cancel = zl.evaluate(o, [], { 'X-USDT': bars }, deps, { maxBars: 32 });
+  const keep = zl.evaluate(o, [], { 'X-USDT': bars }, deps, { maxBars: 32, keepPastTp1: true });
+  assert.strictEqual(cancel.counts.ranAway, 1); assert.strictEqual(cancel.counts.filled, 0);
+  assert.strictEqual(keep.counts.ranAway, 0); assert.strictEqual(keep.counts.filled, 1);
+});
 t('report builds on synthetic data and contains the key sections', () => {
   const bars = []; for (let i = 0; i < 60; i++) bars.push(bar(i, 101, 101.5, i === 3 ? 99.8 : 100.6, 101));
   const rep = zl.buildZoneReport([cand(0), cand(1)], [], { 'X-USDT': bars }, deps, { days: 3 });

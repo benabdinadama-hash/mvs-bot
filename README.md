@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.56, current)
+## What changed since v10.0 (v10.3 → v10.57, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,10 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.57.0** — read-only: zone-limit replay variants that KEEP a resting order alive after price passes TP1 (the zone setup is still valid;
+  v10.55's cancel-at-TP1 rule dropped 97% of orders), plus trades/week in section B. v10.56's touch audit showed 92 of 131 confirmed signals (70%)
+  had the zone price traded at or before the trigger bar, so a resting order is physically possible for most of them. `limit-replay.js tryFill`
+  gained an optional `cancelOnTp1` flag (default unchanged). Test: `node test-zone-limit-replay.js` (15), `node test-limit-replay.js` (10).
 - **v10.56.0** — read-only: TOUCH AUDIT added to the zone-limit report (section D). For every confirmed backtest signal it checks whether the
   zone price the normal backtest "enters" at was ever actually traded (trigger bar / 1-8 / 9-32 / 33-96 bars before / only after / never) and
   what a perfectly-timed resting order would have made vs what the backtest credits. Upper bound for ANY resting-order design. Test: `node test-zone-limit-replay.js` (14).

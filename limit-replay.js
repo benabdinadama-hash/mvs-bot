@@ -21,7 +21,8 @@ const MAX_LEVERAGE = 20;
 const findIdx = (bars, time) => { let lo = 0, hi = bars.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (bars[m].time === time) return m; if (bars[m].time < time) lo = m + 1; else hi = m - 1; } return -1; };
 
 // Returns { status: 'filled'|'ran_away'|'expired'|'no_data', fillIdx, L, ... }
-const tryFill = (t, bars, idx, L, maxBars) => {
+const tryFill = (t, bars, idx, L, maxBars, opts = {}) => {
+  const cancelOnTp1 = opts.cancelOnTp1 !== false; // v10.57: false = keep resting after price passed TP1 (the zone setup is still valid)
   const dir = t.direction === 'BUY' ? 1 : -1;
   for (let k = idx + 1; k <= Math.min(idx + maxBars, bars.length - 1); k++) {
     const b = bars[k];
@@ -31,7 +32,7 @@ const tryFill = (t, bars, idx, L, maxBars) => {
       return { status: 'filled', fillIdx: k, stoppedInFillBar: stopped };
     }
     const ran = dir === 1 ? b.high >= t.tp1Price : b.low <= t.tp1Price;
-    if (ran) return { status: 'ran_away', fillIdx: k };
+    if (ran && cancelOnTp1) return { status: 'ran_away', fillIdx: k };
   }
   return { status: idx + maxBars >= bars.length ? 'no_data' : 'expired' };
 };
