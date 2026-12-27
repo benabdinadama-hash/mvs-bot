@@ -221,7 +221,9 @@ const backtestSymbol = async (symbol, data15m, data1h, data4h, data1d, data30m, 
   ptr1h = 0; ptr4h = 0; ptr1d = 0; ptr30m = 0;
   let cached1h = null, cached4h = null, cached1d = null, cached30m = null;
 
+  let _fSnap = null; // v10.55: funnel snapshot for the LIVE_REPLAY pre-zone recorder (restored at the top of the next bar)
   for (let i = startIdx; i < data15m.length; i++) {
+    if (_fSnap) { Object.assign(funnel, _fSnap); _fSnap = null; }
     const bar = data15m[i];
 
     // Advance pointers to the latest CLOSED bar as of this 15m tick, for
@@ -351,8 +353,12 @@ const backtestSymbol = async (symbol, data15m, data1h, data4h, data1d, data30m, 
     const nearZonePass = config.NEAR_ZONE_USE_WICK
       ? core.isNearZoneWick(struct1hCandle.high, struct1hCandle.low, fib, atr1h, config.NEAR_ZONE_ATR_MULT)
       : core.isNearZone(price1h, fib, atr1h, config.NEAR_ZONE_ATR_MULT);
-    if (!nearZonePass) continue;
-    funnel.nearZone++;
+    // v10.55: with LIVE_REPLAY=true a bar that is NOT yet near the zone still walks the remaining gates (read-only, to record the
+    // zone as a pre-signal limit candidate) and is always dropped at the recorder below; funnel counters are restored next bar.
+    let preZone = false;
+    if (!nearZonePass) {
+      if (process.env.LIVE_REPLAY === 'true') { preZone = true; _fSnap = { ...funnel }; } else continue;
+    } else funnel.nearZone++;
 
     const vp1h = bias1h.vp;
     const fibMid = (fib.zoneHigh + fib.zoneLow) / 2;
@@ -420,8 +426,9 @@ const backtestSymbol = async (symbol, data15m, data1h, data4h, data1d, data30m, 
         const _slM = config.SL_ATR_MULT_MATRIX_ENABLED && config.SL_ATR_MULT_MATRIX[bestPivot.name] != null ? config.SL_ATR_MULT_MATRIX[bestPivot.name] : config.SL_ATR_MULT;
         const _tp2M = config.TP2_MIN_EXTENSION_RR_MATRIX_ENABLED && config.TP2_MIN_EXTENSION_RR_MATRIX[symbol] != null ? config.TP2_MIN_EXTENSION_RR_MATRIX[symbol] : config.TP2_MIN_EXTENSION_RR;
         const _lv = core.computeTradeLevels({ direction, entryPrice: bestFibLevel, swing: swing1h, atr: atr1h, vp: vp1h, slAtrMult: _slM, tp1RrFloor: config.TP1_RR_FLOOR, fibLevel500: fib.level500, tp2MinExtensionRR: _tp2M });
-        if (_lv) zoneCandsAll.push({ symbol, direction, time: bar.time, level: bestFibLevel, sl: _lv.slPrice, tp1: _lv.tp1Price, tp2: _lv.tp2Price });
+        if (_lv) zoneCandsAll.push({ symbol, direction, time: bar.time, level: bestFibLevel, sl: _lv.slPrice, tp1: _lv.tp1Price, tp2: _lv.tp2Price, atr: atr1h, px: bar.close, pre: preZone });
       } catch (_e) { /* analysis only: never affects the backtest */ }
+      if (preZone) continue; // pre-zone bars are recorded only, never traded
     }
 
     const entryZoneLow  = fib.zoneLow  - atr1h * 0.1;
@@ -524,6 +531,7 @@ const backtestSymbol = async (symbol, data15m, data1h, data4h, data1d, data30m, 
     };
   }
 
+  if (_fSnap) { Object.assign(funnel, _fSnap); _fSnap = null; }
   if (openTrade) {
     const lastBar = data15m[data15m.length - 1];
     // v10.6 FIX: this had the same blending gap that TIMEOUT had before

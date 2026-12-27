@@ -127,6 +127,7 @@ const simulate = (rows, opts) => {
       if (mode === 'live' && qty < 0.002 - 1e-12 && r.liveTp1Hit != null) rr = r.liveTp1Hit ? r.liveRr1 : rr; // single exit at TP1
     }
     open.push({ symbol: r.symbol, exit });
+    if (r.noFill) continue; // v10.55: a resting limit that never fills holds a slot (Bybit reserves its margin) but earns/costs nothing
     const oneR = notional * riskDist;
     const fee = notional * (takerFeePct / 100) * 2;
     const pnl = rr * oneR - fee;
