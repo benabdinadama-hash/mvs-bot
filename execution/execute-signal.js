@@ -208,14 +208,17 @@ const executeSignal = async (signal) => {
   // still ahead of the live price. This is the exact check that would
   // have caught the TRX case: remainingToTp1 was negative (price had
   // already passed TP1 entirely).
-  const MIN_REMAINING_PCT = 0.15;
+  // v10.63.0 (owner decision, 2026-12-27): raised 0.15 -> 0.3. 720-day live-style replay at net R:R gate 0: entries with under 30% of the move
+  // left were 46 trades for -0.08 R total (pure fee/slippage exposure); 30%+ left kept the same total R in half the trades (avg R ~0.16 vs ~0.08).
+  // Consistent in both halves of the period, but chosen after seeing the data (small sample). To roll back: set this back to 0.15.
+  const MIN_REMAINING_PCT = 0.3;
   if (tp1Price) {
     const originalToTp1 = direction === 'BUY' ? (tp1Price - entryPrice) : (entryPrice - tp1Price);
     const remainingToTp1 = direction === 'BUY' ? (tp1Price - lastPrice) : (lastPrice - tp1Price);
     if (originalToTp1 > 0 && remainingToTp1 < originalToTp1 * MIN_REMAINING_PCT) {
       const pctLeft = Math.round((remainingToTp1 / originalToTp1) * 100);
       console.error(`${tag} Signal is stale — live price ${lastPrice} has already consumed most/all of the move to TP1 ${tp1Price} ` +
-        `(theoretical entry was ${entryPrice}, only ~${pctLeft}% of the original TP1 distance remains, need ≥${MIN_REMAINING_PCT * 100}%). Skipping — market has moved past this setup.`);
+        `(theoretical entry was ${entryPrice}, only ~${pctLeft}% of the original TP1 distance remains, need ≥${Math.round(MIN_REMAINING_PCT * 100)}%). Skipping — market has moved past this setup.`);
       return { executed: false, reason: 'SIGNAL_STALE_PRICE_MOVED', lastPrice, tp1Price, entryPrice, pctOfMoveRemaining: pctLeft };
     }
   }

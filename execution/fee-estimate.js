@@ -41,7 +41,12 @@ const TAKER_FEE_PCT = 0.055; // percent, i.e. 0.00055 as a fraction
 // (-0.89 R). 0.35 keeps a 0.05 buffer above that break-even band (7 trades,
 // 0 SL, +2.53 R). Small sample: re-run the script after 3-4 more weeks.
 // To roll back: set this single constant back to 0.6.
-const MIN_NET_RR_AFTER_FEES = 0.35;
+// v10.62.0 (owner decision, 2026-12-27): lowered 0.35 -> 0 ("take the risk and learn faster"). 0 refuses ONLY trades whose reward after fees is
+// negative. Why: at 0.35 the 720-day live-style replay took ~23 trades in two years (equity idle); with no gate it took ~86 (about 0.9/week) at
+// about the same or slightly better dollars and a similar drawdown, but only ~0.05-0.1 R per trade and the replay does not model slippage; the
+// live skips journal's 0-0.2 band was -0.89 R over 14 trades. Margin, leverage, stop-loss rules, max-3-concurrent and the BTC override are unchanged.
+// To roll back: set this single constant back to 0.35 (or 0.6 for the original).
+const MIN_NET_RR_AFTER_FEES = 0;
 
 /**
  * Estimates the fee-adjusted R:R for the TP1 leg specifically — the leg
