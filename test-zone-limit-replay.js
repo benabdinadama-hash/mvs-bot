@@ -120,11 +120,19 @@ t('coverage check separates touches that had a resting order from hindsight-only
   assert.strictEqual(rows.find((r) => r.t.symbol === 'A').covered, true);
   assert.strictEqual(rows.find((r) => r.t.symbol === 'B').covered, false);
   assert.strictEqual(rows.find((r) => r.t.symbol === 'B').why, 'none');
+  // flicker: zone seen bars 10-12, gone, seen again from bar 18; touch at bar 20 -> 'lapsed' with the default gap, covered with a 12-bar keep-alive
+  const fl = [cand(10, { symbol: 'A' }), cand(11, { symbol: 'A' }), cand(12, { symbol: 'A' }), cand(24, { symbol: 'A' }), cand(25, { symbol: 'A' })];
+  const o4 = zl.buildOrders(fl); const o12 = zl.buildOrders(fl, 0.003, 12);
+  assert.strictEqual(o4.length, 2); assert.strictEqual(o12.length, 1);
+  const b20 = { A: (() => { const b = []; for (let i = 0; i < 60; i++) b.push(bar(i, 103, 103.4, i === 20 ? 99.9 : 102.6, 103)); return b; })() };
+  const sa = zl.touchAudit([sg('A')], b20, deps, o4).slice(0, 4).flatMap((g) => g.rows)[0];
+  assert.strictEqual(sa.covered, false); assert.strictEqual(sa.why, 'lapsed');
+  assert.strictEqual(zl.touchAudit([sg('A')], b20, deps, o12).slice(0, 4).flatMap((g) => g.rows)[0].covered, true);
   assert.ok(zl.auditReport(groups).join('\n').includes('COVERAGE CHECK'));
 });
 t('report builds on synthetic data and contains the key sections', () => {
   const bars = []; for (let i = 0; i < 60; i++) bars.push(bar(i, 101, 101.5, i === 3 ? 99.8 : 100.6, 101));
   const rep = zl.buildZoneReport([cand(0), cand(1)], [], { 'X-USDT': bars }, deps, { days: 3 });
-  assert.ok(rep.text.includes('KEY CHECK') && rep.text.includes('TOUCH AUDIT') && rep.text.includes('never confirmed') && rep.text.includes('DOLLARS'));
+  assert.ok(rep.text.includes('KEY CHECK') && rep.text.includes('TOUCH AUDIT') && rep.text.includes('COVERAGE vs PATIENCE') && rep.text.includes('never confirmed') && rep.text.includes('DOLLARS'));
 });
 console.log(`✅ ${n} tests passed`);

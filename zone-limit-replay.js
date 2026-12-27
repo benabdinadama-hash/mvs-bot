@@ -32,15 +32,15 @@ const TOL_PCT = 0.003;
 const findIdx = (bars, time) => { let lo = 0, hi = bars.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (bars[m].time === time) return m; if (bars[m].time < time) lo = m + 1; else hi = m - 1; } return -1; };
 
 // cands: [{symbol, direction, time, level, sl, tp1, tp2}] sorted or not. Returns orders.
-const buildOrders = (cands, tolPct = TOL_PCT) => {
+const buildOrders = (cands, tolPct = TOL_PCT, gapBars = CANCEL_GAP_BARS) => {
   const sorted = [...cands].sort((a, b) => a.time - b.time);
   const active = {}; // symbol|direction -> order
   const orders = [];
   for (const c of sorted) {
     const key = c.symbol + '|' + c.direction;
     const a = active[key];
-    if (a && Math.abs(c.level - a.level) / a.level <= tolPct && c.time - a.lastSeen <= (CANCEL_GAP_BARS + 4) * BAR) { a.lastSeen = c.time; a.points.push({ time: c.time, px: c.px, atr: c.atr }); continue; }
-    const o = { symbol: c.symbol, direction: c.direction, placeTime: c.time, lastSeen: c.time, level: c.level, sl: c.sl, tp1: c.tp1, tp2: c.tp2, atr: c.atr, px: c.px, points: [{ time: c.time, px: c.px, atr: c.atr }] };
+    if (a && Math.abs(c.level - a.level) / a.level <= tolPct && c.time - a.lastSeen <= (gapBars + 4) * BAR) { a.lastSeen = c.time; a.points.push({ time: c.time, px: c.px, atr: c.atr }); continue; }
+    const o = { gap: gapBars, symbol: c.symbol, direction: c.direction, placeTime: c.time, lastSeen: c.time, level: c.level, sl: c.sl, tp1: c.tp1, tp2: c.tp2, atr: c.atr, px: c.px, points: [{ time: c.time, px: c.px, atr: c.atr }] };
     active[key] = o; orders.push(o);
   }
   return orders;
@@ -68,7 +68,7 @@ const evaluate = (orders, signals, bars15BySymbol, deps, variant) => {
     const dir = o.direction === 'BUY' ? 1 : -1;
     const close = bars[idx].close;
     counts.orders++;
-    const windowBars = Math.max(1, Math.min(maxBars, Math.floor((o.lastSeen + CANCEL_GAP_BARS * BAR - o.placeTime) / BAR)));
+    const windowBars = Math.max(1, Math.min(maxBars, Math.floor((o.lastSeen + (o.gap || CANCEL_GAP_BARS) * BAR - o.placeTime) / BAR)));
     const t = { symbol: o.symbol, direction: o.direction, origSlPrice: o.sl, tp1Price: o.tp1, tp2Price: o.tp2, entryPrice: o.level };
     if (dir === 1 ? close <= o.sl : close >= o.sl) { counts.skippedPastSl++; counts.orders--; continue; }
     const alreadyThrough = dir === 1 ? close <= o.level : close >= o.level;
@@ -128,18 +128,18 @@ const touchAudit = (signals, bars15BySymbol, deps, orders = null) => {
   const whyNot = (t, touchTime) => {
     if (!orders) return null;
     const same = orders.filter((o) => o.symbol === t.symbol && o.direction === t.direction);
-    const active = same.filter((o) => o.placeTime <= touchTime && touchTime <= o.lastSeen + CANCEL_GAP_BARS * BAR);
+    const active = same.filter((o) => o.placeTime <= touchTime && touchTime <= o.lastSeen + (o.gap || CANCEL_GAP_BARS) * BAR);
     if (active.length) {
       const gap = Math.min(...active.map((o) => Math.abs(o.level - t.entryPrice) / t.entryPrice));
       return gap <= 0.01 ? 'near' : 'far';
     }
     const atLevel = same.filter((o) => Math.abs(o.level - t.entryPrice) / t.entryPrice <= TOL_PCT);
-    if (atLevel.some((o) => o.placeTime > touchTime)) return 'late';
-    if (atLevel.some((o) => o.lastSeen < touchTime && touchTime - o.lastSeen <= 96 * BAR)) return 'lapsed';
+    if (atLevel.some((o) => o.lastSeen < touchTime && touchTime - o.lastSeen <= 96 * BAR)) return 'lapsed'; // existed before the touch, then stopped qualifying
+    if (atLevel.some((o) => o.placeTime > touchTime)) return 'late';                                      // first qualified only after the touch
     return 'none';
   };
   const covered = (t, touchTime) => !orders ? null : orders.some((o) => o.symbol === t.symbol && o.direction === t.direction
-    && Math.abs(o.level - t.entryPrice) / t.entryPrice <= TOL_PCT && o.placeTime <= touchTime && touchTime <= o.lastSeen + CANCEL_GAP_BARS * BAR);
+    && Math.abs(o.level - t.entryPrice) / t.entryPrice <= TOL_PCT && o.placeTime <= touchTime && touchTime <= o.lastSeen + (o.gap || CANCEL_GAP_BARS) * BAR);
   const out = BUCKETS.map(([name]) => ({ name, rows: [] }));
   const after = { name: 'first touched only AFTER the trigger (<=8h)', rows: [] };
   const never = { name: 'never touched within 24h before / 8h after', rows: [] };
@@ -277,6 +277,15 @@ const buildZoneReport = (cands, signals, bars15BySymbol, deps, o = {}) => {
   }
   L.push('');
   L.push(...auditReport(touchAudit(signals, bars15BySymbol, deps, orders)));
+  L.push('');
+  L.push('E) COVERAGE vs PATIENCE — how long the bot keeps a resting order after the zone stops qualifying (hysteresis). Same 131 signals.');
+  L.push('   keep-alive gap | touched signals with an order already resting | R of those (walk) | still hindsight-only');
+  for (const gap of [4, 12, 24, 48]) {
+    const og = buildOrders(cands, TOL_PCT, gap);
+    const rows = touchAudit(signals, bars15BySymbol, deps, og).slice(0, BUCKETS.length + 1).flatMap((g) => g.rows).filter((r) => r.walk && r.walk.rr != null);
+    const cov = rows.filter((r) => r.covered);
+    L.push(`   ${pad(gap, 2)} bars (${pad(gap / 4, 4)}h) | ${pad(cov.length, 3)} of ${pad(rows.length, 3)} (${pad(f2(rows.length ? cov.length / rows.length * 100 : 0), 5)}%)                  | ${pad(f2(cov.reduce((a, r) => a + r.walk.rr, 0)), 17)} | ${pad(rows.length - cov.length, 3)}`);
+  }
   L.push('');
   L.push('How to read: B tells you whether resting at a zone is a good trade (never-confirmed fills must not erase the confirmed ones).');
   L.push('C tells you what a 3-slot account could actually do with it (orders compete for slots in time order, which is a simple, not an optimal, choice).');
