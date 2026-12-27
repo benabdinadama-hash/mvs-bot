@@ -89,9 +89,20 @@ t('resting orders hold slots: with 3 slots, a 4th symbol is refused until one is
   const s2 = lrm.simulate(rows2, { mode: 'live', minNetRR: 0, marginUsd: 1.5, capital: 5 });
   assert.strictEqual(s2.trades, 1); assert.strictEqual(s2.netUsd > 0, true);
 });
+
+t('touch audit buckets signals by how long before the trigger the level was available', () => {
+  const sg = (x) => ({ symbol: 'X-USDT', direction: 'BUY', entryPrice: 100, origSlPrice: 98, tp1Price: 104, tp2Price: 108, rr: 1.5, result: 'TP1+TP2', ...x });
+  const mkBars = (touchAt, n = 60) => { const b = []; for (let i = 0; i < n; i++) b.push(bar(i, 103, 103.4, i === touchAt ? 99.9 : 102.6, 103)); return b; };
+  // trigger at bar 20; touch in the trigger bar / 5 bars before / 15 before / never / only after (bar 24)
+  const cases = [[20, 'in-trigger'], [15, '1-8'], [5, '9-32'], [-1, 'never'], [24, 'after']];
+  const groups = zl.touchAudit(cases.map(([touchAt], i) => sg({ symbol: 'S' + i, entryTime: T0 + 20 * 900 })), Object.fromEntries(cases.map(([touchAt], i) => ['S' + i, mkBars(touchAt)])), deps);
+  const sizes = groups.map((g) => g.rows.length);
+  assert.deepStrictEqual(sizes, [1, 1, 1, 0, 1, 1]); // [trigger bar, 1-8, 9-32, 33-96, after, never]
+  assert.ok(zl.auditReport(groups).join('\n').includes('TOUCH AUDIT'));
+});
 t('report builds on synthetic data and contains the key sections', () => {
   const bars = []; for (let i = 0; i < 60; i++) bars.push(bar(i, 101, 101.5, i === 3 ? 99.8 : 100.6, 101));
   const rep = zl.buildZoneReport([cand(0), cand(1)], [], { 'X-USDT': bars }, deps, { days: 3 });
-  assert.ok(rep.text.includes('KEY CHECK') && rep.text.includes('never confirmed') && rep.text.includes('DOLLARS'));
+  assert.ok(rep.text.includes('KEY CHECK') && rep.text.includes('TOUCH AUDIT') && rep.text.includes('never confirmed') && rep.text.includes('DOLLARS'));
 });
 console.log(`✅ ${n} tests passed`);

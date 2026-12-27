@@ -105,6 +105,78 @@ const evaluate = (orders, signals, bars15BySymbol, deps, variant) => {
   return { rows, slots, counts };
 };
 
+
+// ── v10.56 TOUCH AUDIT ────────────────────────────────────────────────────────────────────────────────────────────────
+// The normal backtest "enters" every confirmed signal at the zone level on the trigger bar. Was that price ever actually
+// available? For each confirmed signal, find the LATEST 15m bar at or before the trigger bar whose range reached the level
+// (BUY: low<=level, SELL: high>=level) and bucket by lag; also check the 32 bars AFTER the trigger (a post-signal limit).
+// Outcome of a resting order that filled at that latest touch = walk with the signal's real SL/TP (conservative in the fill bar).
+// This is an UPPER BOUND for any resting-order design (it assumes the order was placed in time) — if it is small, the zone-entry
+// backtest profit was never reachable by ANY order type.
+const BUCKETS = [
+  ['touched in the trigger bar', (lag) => lag === 0],
+  ['touched 1-8 bars before (<=2h)', (lag) => lag >= 1 && lag <= 8],
+  ['touched 9-32 bars before (<=8h)', (lag) => lag >= 9 && lag <= 32],
+  ['touched 33-96 bars before (<=24h)', (lag) => lag >= 33 && lag <= 96],
+];
+const touchAudit = (signals, bars15BySymbol, deps) => {
+  const { config, core } = deps;
+  const out = BUCKETS.map(([name]) => ({ name, rows: [] }));
+  const after = { name: 'first touched only AFTER the trigger (<=8h)', rows: [] };
+  const never = { name: 'never touched within 24h before / 8h after', rows: [] };
+  for (const t of signals) {
+    const bars = bars15BySymbol[t.symbol];
+    if (!bars || !t.origSlPrice) continue;
+    const idx = findIdx(bars, t.entryTime);
+    if (idx < 0) continue;
+    const dir = t.direction === 'BUY' ? 1 : -1;
+    const L = t.entryPrice;
+    const touches = (b) => (dir === 1 ? b.low <= L : b.high >= L);
+    let k = -1;
+    for (let j = idx; j >= Math.max(0, idx - 96); j--) if (touches(bars[j])) { k = j; break; }
+    let walk = null, lag = null;
+    if (k >= 0) {
+      lag = idx - k;
+      const stopped = dir === 1 ? bars[k].low <= t.origSlPrice : bars[k].high >= t.origSlPrice;
+      walk = stopped ? { result: 'SL', rr: -1 } : lr.walkLive(t, bars, k, L, config, core);
+      const bi = BUCKETS.findIndex(([, f]) => f(lag));
+      out[bi].rows.push({ t, walk });
+      continue;
+    }
+    let a = -1;
+    for (let j = idx + 1; j <= Math.min(bars.length - 1, idx + 32); j++) if (touches(bars[j])) { a = j; break; }
+    if (a >= 0) {
+      const stopped = dir === 1 ? bars[a].low <= t.origSlPrice : bars[a].high >= t.origSlPrice;
+      walk = stopped ? { result: 'SL', rr: -1 } : lr.walkLive(t, bars, a, L, config, core);
+      after.rows.push({ t, walk });
+    } else never.rows.push({ t, walk: null });
+  }
+  return [...out, after, never];
+};
+
+const auditReport = (groups) => {
+  const L = [];
+  const total = groups.reduce((a, g) => a + g.rows.length, 0);
+  L.push('D) TOUCH AUDIT — was the zone price the normal backtest "enters" at ever actually available? (confirmed signals only, R before fees)');
+  L.push('   "walk R" = result of a resting order filled at that touch with the real SL/TP; "backtest R" = what the normal backtest credits the same signals.');
+  L.push('  bucket                                        |   n |  share | SL | win%  | walk R total | walk R avg | backtest R total');
+  let touchedN = 0, touchedWalk = 0, touchedBt = 0, allBt = 0;
+  groups.forEach((g, gi) => {
+    const done = g.rows.filter((r) => r.walk && r.walk.rr != null);
+    const walkR = done.reduce((a, r) => a + r.walk.rr, 0);
+    const btR = g.rows.reduce((a, r) => a + (r.t.rr || 0), 0);
+    const sl = done.filter((r) => r.walk.result === 'SL').length;
+    const win = done.length ? done.filter((r) => r.walk.rr > 0.05).length / done.length * 100 : 0;
+    allBt += btR;
+    if (gi < BUCKETS.length) { touchedN += g.rows.length; touchedWalk += walkR; touchedBt += btR; }
+    L.push(`  ${g.name.padEnd(45)} | ${pad(g.rows.length, 3)} | ${pad(f2(total ? g.rows.length / total * 100 : 0), 5)}% | ${pad(sl, 2)} | ${pad(f2(win), 5)} | ${pad(done.length ? f2(walkR) : '-', 12)} | ${pad(done.length ? f2(walkR / done.length) : '-', 10)} | ${pad(f2(btR), 16)}`);
+  });
+  L.push(`  => ${touchedN} of ${total} confirmed signals (${f2(total ? touchedN / total * 100 : 0)}%) had the zone price available at or before the trigger bar;`);
+  L.push(`     a perfectly-timed resting order on those would have made ${f2(touchedWalk)} R, against ${f2(touchedBt)} R the normal backtest credits those same signals`);
+  L.push(`     (and ${f2(allBt)} R for all signals). The rest of the backtest profit was never reachable by a resting order at that price.`);
+  return L;
+};
+
 const groupStats = (rows) => {
   const done = rows.filter((r) => r.liveRR != null);
   const sl = done.filter((r) => r.liveResult === 'SL').length;
@@ -168,6 +240,8 @@ const buildZoneReport = (cands, signals, bars15BySymbol, deps, o = {}) => {
     }
   }
   L.push('');
+  L.push(...auditReport(touchAudit(signals, bars15BySymbol, deps)));
+  L.push('');
   L.push('How to read: B tells you whether resting at a zone is a good trade (never-confirmed fills must not erase the confirmed ones).');
   L.push('C tells you what a 3-slot account could actually do with it (orders compete for slots in time order, which is a simple, not an optimal, choice).');
   L.push('Honest limits: riskMult=1 (pre-trigger patterns unknown) so $ at your size are slightly optimistic; R figures are exact for the rules above;');
@@ -175,4 +249,4 @@ const buildZoneReport = (cands, signals, bars15BySymbol, deps, o = {}) => {
   return { text: L.join('\n'), results, orders };
 };
 
-module.exports = { buildOrders, evaluate, buildZoneReport, groupStats, CANCEL_GAP_BARS, TOL_PCT };
+module.exports = { touchAudit, auditReport, buildOrders, evaluate, buildZoneReport, groupStats, CANCEL_GAP_BARS, TOL_PCT };

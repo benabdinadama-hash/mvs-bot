@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.55, current)
+## What changed since v10.0 (v10.3 → v10.56, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,9 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.56.0** — read-only: TOUCH AUDIT added to the zone-limit report (section D). For every confirmed backtest signal it checks whether the
+  zone price the normal backtest "enters" at was ever actually traded (trigger bar / 1-8 / 9-32 / 33-96 bars before / only after / never) and
+  what a perfectly-timed resting order would have made vs what the backtest credits. Upper bound for ANY resting-order design. Test: `node test-zone-limit-replay.js` (14).
 - **v10.55.0** — read-only: zone-limit replay made FAIR. v10.54 recorded zones only after the near-zone gate, which fires when the 1H wick has
   ALREADY entered the zone, so a resting order was placed too late (495 of 557 orders ran away). Now `backtest.js` (LIVE_REPLAY=true only) also
   records zones BEFORE price reaches them (the WAITING_FOR_ZONE zones; funnel counters restored, normal report byte-identical), orders are
