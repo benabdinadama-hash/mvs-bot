@@ -119,8 +119,11 @@ const BUCKETS = [
   ['touched 9-32 bars before (<=8h)', (lag) => lag >= 9 && lag <= 32],
   ['touched 33-96 bars before (<=24h)', (lag) => lag >= 33 && lag <= 96],
 ];
-const touchAudit = (signals, bars15BySymbol, deps) => {
+const touchAudit = (signals, bars15BySymbol, deps, orders = null) => {
   const { config, core } = deps;
+  // v10.58: was an order at that level already RESTING (as the bot would have placed it from its own pre-zone state) when the price touched it?
+  const covered = (t, touchTime) => !orders ? null : orders.some((o) => o.symbol === t.symbol && o.direction === t.direction
+    && Math.abs(o.level - t.entryPrice) / t.entryPrice <= TOL_PCT && o.placeTime <= touchTime && touchTime <= o.lastSeen + CANCEL_GAP_BARS * BAR);
   const out = BUCKETS.map(([name]) => ({ name, rows: [] }));
   const after = { name: 'first touched only AFTER the trigger (<=8h)', rows: [] };
   const never = { name: 'never touched within 24h before / 8h after', rows: [] };
@@ -140,7 +143,7 @@ const touchAudit = (signals, bars15BySymbol, deps) => {
       const stopped = dir === 1 ? bars[k].low <= t.origSlPrice : bars[k].high >= t.origSlPrice;
       walk = stopped ? { result: 'SL', rr: -1 } : lr.walkLive(t, bars, k, L, config, core);
       const bi = BUCKETS.findIndex(([, f]) => f(lag));
-      out[bi].rows.push({ t, walk });
+      out[bi].rows.push({ t, walk, covered: covered(t, bars[k].time) });
       continue;
     }
     let a = -1;
@@ -148,7 +151,7 @@ const touchAudit = (signals, bars15BySymbol, deps) => {
     if (a >= 0) {
       const stopped = dir === 1 ? bars[a].low <= t.origSlPrice : bars[a].high >= t.origSlPrice;
       walk = stopped ? { result: 'SL', rr: -1 } : lr.walkLive(t, bars, a, L, config, core);
-      after.rows.push({ t, walk });
+      after.rows.push({ t, walk, covered: covered(t, bars[a].time) });
     } else never.rows.push({ t, walk: null });
   }
   return [...out, after, never];
@@ -171,6 +174,16 @@ const auditReport = (groups) => {
     if (gi < BUCKETS.length) { touchedN += g.rows.length; touchedWalk += walkR; touchedBt += btR; }
     L.push(`  ${g.name.padEnd(45)} | ${pad(g.rows.length, 3)} | ${pad(f2(total ? g.rows.length / total * 100 : 0), 5)}% | ${pad(sl, 2)} | ${pad(f2(win), 5)} | ${pad(done.length ? f2(walkR) : '-', 12)} | ${pad(done.length ? f2(walkR / done.length) : '-', 10)} | ${pad(f2(btR), 16)}`);
   });
+  const touchedRows = groups.slice(0, BUCKETS.length).flatMap((g) => g.rows);
+  if (touchedRows.length && touchedRows[0].covered !== null) {
+    const cov = touchedRows.filter((r) => r.covered && r.walk && r.walk.rr != null);
+    const unc = touchedRows.filter((r) => !r.covered && r.walk && r.walk.rr != null);
+    const sum = (a) => a.reduce((x, r) => x + r.walk.rr, 0);
+    L.push('');
+    L.push('  COVERAGE CHECK (hindsight vs what the bot could really have done): of the signals above whose zone price was touched,');
+    L.push(`    had a resting order AT THAT LEVEL already in place from the bot's own pre-zone state when the touch happened: ${cov.length} of ${touchedRows.length}  (${f2(touchedRows.length ? cov.length / touchedRows.length * 100 : 0)}%) -> ${f2(sum(cov))} R`);
+    L.push(`    no such order existed (the level only appeared/shifted later - a hindsight-only fill):                         ${unc.length} of ${touchedRows.length}  -> ${f2(sum(unc))} R`);
+  }
   L.push(`  => ${touchedN} of ${total} confirmed signals (${f2(total ? touchedN / total * 100 : 0)}%) had the zone price available at or before the trigger bar;`);
   L.push(`     a perfectly-timed resting order on those would have made ${f2(touchedWalk)} R, against ${f2(touchedBt)} R the normal backtest credits those same signals`);
   L.push(`     (and ${f2(allBt)} R for all signals). The rest of the backtest profit was never reachable by a resting order at that price.`);
@@ -241,7 +254,7 @@ const buildZoneReport = (cands, signals, bars15BySymbol, deps, o = {}) => {
     }
   }
   L.push('');
-  L.push(...auditReport(touchAudit(signals, bars15BySymbol, deps)));
+  L.push(...auditReport(touchAudit(signals, bars15BySymbol, deps, orders)));
   L.push('');
   L.push('How to read: B tells you whether resting at a zone is a good trade (never-confirmed fills must not erase the confirmed ones).');
   L.push('C tells you what a 3-slot account could actually do with it (orders compete for slots in time order, which is a simple, not an optimal, choice).');

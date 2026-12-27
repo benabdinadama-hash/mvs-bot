@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.57, current)
+## What changed since v10.0 (v10.3 → v10.58, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,9 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.58.0** — read-only: COVERAGE CHECK in the touch audit. The v10.56 audit chooses the zone level with hindsight (it knows which level later
+  confirmed); the order replay only knows the bot's own pre-zone state. The check counts, per touched signal, whether an order at that level was
+  already resting when the price touched it, and the R of each group, to separate reachable from hindsight-only. Test: `node test-zone-limit-replay.js` (16).
 - **v10.57.0** — read-only: zone-limit replay variants that KEEP a resting order alive after price passes TP1 (the zone setup is still valid;
   v10.55's cancel-at-TP1 rule dropped 97% of orders), plus trades/week in section B. v10.56's touch audit showed 92 of 131 confirmed signals (70%)
   had the zone price traded at or before the trigger bar, so a resting order is physically possible for most of them. `limit-replay.js tryFill`

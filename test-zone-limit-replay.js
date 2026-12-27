@@ -109,6 +109,18 @@ t('keepPastTp1: price passes TP1 first, comes back to the zone later => still fi
   assert.strictEqual(cancel.counts.ranAway, 1); assert.strictEqual(cancel.counts.filled, 0);
   assert.strictEqual(keep.counts.ranAway, 0); assert.strictEqual(keep.counts.filled, 1);
 });
+
+t('coverage check separates touches that had a resting order from hindsight-only touches', () => {
+  const sg = (sym) => ({ symbol: sym, direction: 'BUY', entryTime: T0 + 20 * 900, entryPrice: 100, origSlPrice: 98, tp1Price: 104, tp2Price: 108, rr: 1.5, result: 'TP1+TP2' });
+  const mk = () => { const b = []; for (let i = 0; i < 60; i++) b.push(bar(i, 103, 103.4, i === 15 ? 99.9 : 102.6, 103)); return b; };
+  const bars = { A: mk(), B: mk() };
+  const orders = zl.buildOrders([cand(10, { symbol: 'A' }), cand(14, { symbol: 'A' })]); // order for A exists before the touch at bar 15; none for B
+  const groups = zl.touchAudit([sg('A'), sg('B')], bars, deps, orders);
+  const rows = groups.slice(0, 4).flatMap((g) => g.rows);
+  assert.strictEqual(rows.find((r) => r.t.symbol === 'A').covered, true);
+  assert.strictEqual(rows.find((r) => r.t.symbol === 'B').covered, false);
+  assert.ok(zl.auditReport(groups).join('\n').includes('COVERAGE CHECK'));
+});
 t('report builds on synthetic data and contains the key sections', () => {
   const bars = []; for (let i = 0; i < 60; i++) bars.push(bar(i, 101, 101.5, i === 3 ? 99.8 : 100.6, 101));
   const rep = zl.buildZoneReport([cand(0), cand(1)], [], { 'X-USDT': bars }, deps, { days: 3 });
