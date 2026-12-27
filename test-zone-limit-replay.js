@@ -119,6 +119,7 @@ t('coverage check separates touches that had a resting order from hindsight-only
   const rows = groups.slice(0, 4).flatMap((g) => g.rows);
   assert.strictEqual(rows.find((r) => r.t.symbol === 'A').covered, true);
   assert.strictEqual(rows.find((r) => r.t.symbol === 'B').covered, false);
+  assert.strictEqual(rows.find((r) => r.t.symbol === 'B').why, 'none');
   assert.ok(zl.auditReport(groups).join('\n').includes('COVERAGE CHECK'));
 });
 t('report builds on synthetic data and contains the key sections', () => {

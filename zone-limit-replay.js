@@ -122,6 +122,22 @@ const BUCKETS = [
 const touchAudit = (signals, bars15BySymbol, deps, orders = null) => {
   const { config, core } = deps;
   // v10.58: was an order at that level already RESTING (as the bot would have placed it from its own pre-zone state) when the price touched it?
+  // v10.59: why was it NOT covered? 'none' = the bot had no qualifying zone for this symbol/direction at all (pre-zone state did not exist yet);
+  // 'near' = a zone existed within 1% of that level (level shifted slightly); 'far' = a zone existed but >1% away; 'late' = a zone at that level
+  // appeared only after the touch; 'lapsed' = it existed earlier but had stopped qualifying (gap > cancel gap, <= 24h).
+  const whyNot = (t, touchTime) => {
+    if (!orders) return null;
+    const same = orders.filter((o) => o.symbol === t.symbol && o.direction === t.direction);
+    const active = same.filter((o) => o.placeTime <= touchTime && touchTime <= o.lastSeen + CANCEL_GAP_BARS * BAR);
+    if (active.length) {
+      const gap = Math.min(...active.map((o) => Math.abs(o.level - t.entryPrice) / t.entryPrice));
+      return gap <= 0.01 ? 'near' : 'far';
+    }
+    const atLevel = same.filter((o) => Math.abs(o.level - t.entryPrice) / t.entryPrice <= TOL_PCT);
+    if (atLevel.some((o) => o.placeTime > touchTime)) return 'late';
+    if (atLevel.some((o) => o.lastSeen < touchTime && touchTime - o.lastSeen <= 96 * BAR)) return 'lapsed';
+    return 'none';
+  };
   const covered = (t, touchTime) => !orders ? null : orders.some((o) => o.symbol === t.symbol && o.direction === t.direction
     && Math.abs(o.level - t.entryPrice) / t.entryPrice <= TOL_PCT && o.placeTime <= touchTime && touchTime <= o.lastSeen + CANCEL_GAP_BARS * BAR);
   const out = BUCKETS.map(([name]) => ({ name, rows: [] }));
@@ -143,7 +159,7 @@ const touchAudit = (signals, bars15BySymbol, deps, orders = null) => {
       const stopped = dir === 1 ? bars[k].low <= t.origSlPrice : bars[k].high >= t.origSlPrice;
       walk = stopped ? { result: 'SL', rr: -1 } : lr.walkLive(t, bars, k, L, config, core);
       const bi = BUCKETS.findIndex(([, f]) => f(lag));
-      out[bi].rows.push({ t, walk, covered: covered(t, bars[k].time) });
+      out[bi].rows.push({ t, walk, covered: covered(t, bars[k].time), why: whyNot(t, bars[k].time) });
       continue;
     }
     let a = -1;
@@ -151,7 +167,7 @@ const touchAudit = (signals, bars15BySymbol, deps, orders = null) => {
     if (a >= 0) {
       const stopped = dir === 1 ? bars[a].low <= t.origSlPrice : bars[a].high >= t.origSlPrice;
       walk = stopped ? { result: 'SL', rr: -1 } : lr.walkLive(t, bars, a, L, config, core);
-      after.rows.push({ t, walk, covered: covered(t, bars[a].time) });
+      after.rows.push({ t, walk, covered: covered(t, bars[a].time), why: whyNot(t, bars[a].time) });
     } else never.rows.push({ t, walk: null });
   }
   return [...out, after, never];
@@ -183,6 +199,12 @@ const auditReport = (groups) => {
     L.push('  COVERAGE CHECK (hindsight vs what the bot could really have done): of the signals above whose zone price was touched,');
     L.push(`    had a resting order AT THAT LEVEL already in place from the bot's own pre-zone state when the touch happened: ${cov.length} of ${touchedRows.length}  (${f2(touchedRows.length ? cov.length / touchedRows.length * 100 : 0)}%) -> ${f2(sum(cov))} R`);
     L.push(`    no such order existed (the level only appeared/shifted later - a hindsight-only fill):                         ${unc.length} of ${touchedRows.length}  -> ${f2(sum(unc))} R`);
+    L.push('    ...and for those, what the bot\'s own pre-zone state looked like at the moment of the touch:');
+    const names = { none: 'no qualifying zone for that symbol/direction at all', near: 'a zone existed within 1% of that level (level shifted slightly)', far: 'a zone existed but more than 1% away', late: 'a zone at that level only appeared AFTER the touch', lapsed: 'a zone at that level existed earlier but had stopped qualifying' };
+    for (const key of ['none', 'late', 'lapsed', 'near', 'far']) {
+      const g = unc.filter((r) => r.why === key);
+      L.push(`      ${pad(g.length, 3)} signals  ${pad(f2(sum(g)), 7)} R   ${names[key]}`);
+    }
   }
   L.push(`  => ${touchedN} of ${total} confirmed signals (${f2(total ? touchedN / total * 100 : 0)}%) had the zone price available at or before the trigger bar;`);
   L.push(`     a perfectly-timed resting order on those would have made ${f2(touchedWalk)} R, against ${f2(touchedBt)} R the normal backtest credits those same signals`);

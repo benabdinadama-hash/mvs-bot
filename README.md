@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.58, current)
+## What changed since v10.0 (v10.3 → v10.59, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,9 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.59.0** — read-only: coverage check now explains WHY a touched signal had no resting order (no qualifying zone at all / zone appeared only after
+  the touch / zone had lapsed / level shifted <1% / >1%). v10.58 result: only 17 of 92 touched signals (18%, 12.7 R) had an order resting at that level;
+  75 (93 R) were hindsight-only. Test: `node test-zone-limit-replay.js` (16).
 - **v10.58.0** — read-only: COVERAGE CHECK in the touch audit. The v10.56 audit chooses the zone level with hindsight (it knows which level later
   confirmed); the order replay only knows the bot's own pre-zone state. The check counts, per touched signal, whether an order at that level was
   already resting when the price touched it, and the R of each group, to separate reachable from hindsight-only. Test: `node test-zone-limit-replay.js` (16).
