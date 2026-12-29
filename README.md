@@ -48,7 +48,7 @@ the summary — not just the win-rate line.
 
 ---
 
-## What changed since v10.0 (v10.3 → v10.63, current)
+## What changed since v10.0 (v10.3 → v10.64, current)
 
 Condensed record — kept short on purpose so it stays something people
 actually read, not scattered commit messages. Full technical detail for
@@ -195,6 +195,7 @@ need the exact numbers or reasoning behind a specific change.
   side. Corrected to `git fetch origin` + `git reset --hard
   origin/main`, which actually discards the local divergence instead of
   resetting to a copy of the same problem.
+- **v10.64.0** — ALERTING/WORKFLOW FIX only (`.github/workflows/mvs-commands.yml`; no trading, risk or strategy code touched). 2026-12-29: a MVS Commands run waited ~51 min for a GitHub runner, then ran on its old dispatch checkout. (1) The scan-freshness check read the old `state.json` and sent a false "scanning has gone quiet (~55 min)" alert although scans ran every 15 min; the sync step now also refreshes `state.json` and `.ping.json` from latest main (working tree only, never staged). (2) The "Commit and push offset file" step died with `fatal: refusing to merge unrelated histories` (exit 128, shallow checkout too old); it now keeps its own few files, moves onto latest main, puts only those back, commits and pushes with up to 4 retries. Forcing the old merge would have been worse (`-X ours` keeps the stale copy). Tested locally with a stale shallow clone: offset pushed, newer state untouched; no-change case exits cleanly.
 - **v10.63.0** — LIVE CHANGE (owner decision 2026-12-27): `MIN_REMAINING_PCT` 0.15 -> 0.3 in `execution/execute-signal.js` (the "price already ran past the setup" gate),
   on top of v10.62's net R:R gate 0. Replay (720d, gate 0): entries with <30% of the move left = 46 trades, -0.08 R; >=30% = 47 trades, +7.70 R (avg ~0.16 R),
   consistent in both halves of the period but chosen post hoc on a small sample. Rollback: set it back to 0.15. Nothing else changed.
