@@ -87,6 +87,15 @@ jobs:
                    execution/gwp-stocks-freshness-alert-state.json; do
             git checkout FETCH_HEAD -- "$f" 2>/dev/null || true
           done
+          # v10.64.0 — a run that waited a long time for a runner (seen
+          # 2026-12-29: 51 min) still holds the OLD state.json / .ping.json
+          # from its dispatch commit, so the freshness check below judged
+          # the scan "55 min old" when scans were on time. Refresh the two
+          # timestamp files from latest main too. Written to the working
+          # tree only (NOT staged), so they can never be committed.
+          for f in state.json .ping.json; do
+            git show "FETCH_HEAD:$f" > "/tmp/fresh-$f" 2>/dev/null && cp "/tmp/fresh-$f" "$f" || true
+          done
 
       - name: Check scan freshness
         continue-on-error: true
@@ -122,9 +131,6 @@ jobs:
         run: |
           git config user.name  "mvs-bot"
           git config user.email "mvs-bot@users.noreply.github.com"
-          git add -f tg-offset.json 2>/dev/null || true
-          git update-index --add tg-offset.json 2>/dev/null || true
-
           # v10.43 CRITICAL FIX: /pause and /resume (commands.js) call
           # execution/kill-switch.js's setPaused(), which writes
           # execution/kill-switch.json — but this step only ever committed
@@ -150,31 +156,44 @@ jobs:
           # clobber protect.js's own independent auto-pause (the
           # MAX_CONSECUTIVE_LOSSES circuit breaker, which runs entirely on
           # the phone and never needs this sync path).
-          git add -f execution/kill-switch.json 2>/dev/null || true
-          git add -f execution/scan-freshness-alert-state.json 2>/dev/null || true
-          git add -f execution/gwp-freshness-alert-state.json 2>/dev/null || true
-          git add -f execution/gwp-forex-freshness-alert-state.json 2>/dev/null || true
-          git add -f execution/gwp-stocks-freshness-alert-state.json 2>/dev/null || true
-          git update-index --add execution/kill-switch.json 2>/dev/null || true
+          # v10.64.0 FIX: this step used to `git commit` first and then
+          # `git fetch origin main` + `git merge -X ours origin/main`. When a
+          # run had waited long for a runner (checkout is depth 1 and the
+          # dispatch commit was then ~1 h old) git answered "fatal: refusing
+          # to merge unrelated histories" (exit 128) and the offset/kill-switch
+          # push was lost. Forcing the merge would be WORSE: -X ours would
+          # keep this run's stale copy of every conflicting file. Instead:
+          # keep a copy of the few files this step owns, move the working
+          # tree onto the latest main, put only those files back, commit and
+          # push (retry if main moved). Nothing else is ever touched.
+          OWNED="tg-offset.json execution/kill-switch.json \
+                 execution/scan-freshness-alert-state.json \
+                 execution/gwp-freshness-alert-state.json \
+                 execution/gwp-forex-freshness-alert-state.json \
+                 execution/gwp-stocks-freshness-alert-state.json"
+          KEEP=$(mktemp -d)
+          for f in $OWNED; do
+            if [ -f "$f" ]; then mkdir -p "$KEEP/$(dirname "$f")"; cp "$f" "$KEEP/$f"; fi
+          done
 
-          if git diff --cached --quiet && git diff --staged --quiet; then
-            echo "No offset/kill-switch change."
-            exit 0
-          fi
-          git commit -m "MVS offset/kill-switch $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-
-          # v10.15.5 FIX: was `git pull --rebase --autostash origin main`.
-          # Same root cause as mvs-scan.yml's identical fix (see that
-          # file's comment for the full story) — tg-offset.json is a
-          # small, fully-self-contained, fully-regenerated value each run,
-          # not something meant to be line-merged with a different run's
-          # version. A rebase conflict here silently fails the whole push
-          # (this job's offset update just never lands), same failure
-          # class that was making commands replay/skip messages. Fetch +
-          # merge -X ours guarantees this run's freshly-computed offset
-          # always wins on any real conflict, and always succeeds.
-          git fetch origin main
-          git merge -X ours --no-edit origin/main
-
-          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
-          echo "✅ Offset pushed"
+          for attempt in 1 2 3 4; do
+            git fetch --depth=1 origin main || { sleep 3; continue; }
+            git reset --hard FETCH_HEAD
+            for f in $OWNED; do
+              if [ -f "$KEEP/$f" ]; then mkdir -p "$(dirname "$f")"; cp "$KEEP/$f" "$f"; fi
+            done
+            for f in $OWNED; do git add -f "$f" 2>/dev/null || true; done
+            if git diff --cached --quiet; then
+              echo "No offset/kill-switch change."
+              exit 0
+            fi
+            git commit -m "MVS offset/kill-switch $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+            if git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main; then
+              echo "✅ Offset pushed"
+              exit 0
+            fi
+            echo "Push attempt $attempt failed (main moved) — retrying..."
+            sleep $(( (RANDOM % 4) + 2 ))
+          done
+          echo "⚠️ Offset push failed after 4 attempts"
+          exit 1
