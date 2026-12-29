@@ -46,6 +46,19 @@ t('messages', () => {
     assert.ok(sent[2].includes('back'));
     await m.run({ nowMs: NOW + 196 * 60000, send }); assert.strictEqual(sent.length, 3); n++;    // quiet again
     assert.strictEqual(JSON.parse(fs.readFileSync(AF)).lastState, 'ok'); n++;
+    // v10.64.1: a run that waited long for a runner must not alert (stale view)
+    try { fs.unlinkSync(AF); } catch {}
+    fs.writeFileSync(PF, JSON.stringify({ lastPing: new Date(ago(120)).toISOString() }));
+    fs.writeFileSync(SF, JSON.stringify({ _lastRunAt: new Date(ago(120)).toISOString() }));
+    const bw = sent.length;
+    const dw = await m.run({ nowMs: NOW, send, runStartedAt: new Date(ago(45)).toISOString() });
+    assert.strictEqual(sent.length, bw); assert.strictEqual(dw.deferred, true); assert.ok(!fs.existsSync(AF)); n++;
+    await m.run({ nowMs: NOW, send, runStartedAt: new Date(ago(3)).toISOString() });   // prompt run still alerts
+    assert.strictEqual(sent.length, bw + 1); n++;
+    try { fs.unlinkSync(AF); } catch {}
+    await m.run({ nowMs: NOW, send, runStartedAt: 'garbage' });                           // unknown wait -> unchanged
+    assert.strictEqual(sent.length, bw + 2); n++;
+    assert.strictEqual(m.waitedMinutes(NOW, undefined), null); n++;
     // failed send must retry next run (state not advanced)
     try { fs.unlinkSync(AF); } catch {}
     fs.writeFileSync(PF, JSON.stringify({ lastPing: new Date(ago(120)).toISOString() }));
