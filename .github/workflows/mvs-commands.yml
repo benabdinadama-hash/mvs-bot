@@ -52,6 +52,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
 
     steps:
       - uses: actions/checkout@v5
@@ -96,6 +97,22 @@ jobs:
           for f in state.json .ping.json; do
             git show "FETCH_HEAD:$f" > "/tmp/fresh-$f" 2>/dev/null && cp "/tmp/fresh-$f" "$f" || true
           done
+
+      # v10.64.1 — when was this run dispatched? (the REST API says; the
+      # expression context has no reliable field for it). If a run waited
+      # long for a runner, check-scan-freshness.js stays silent. Any failure
+      # leaves RUN_STARTED_AT empty = old behaviour, so this can never block.
+      - name: Measure how long this run waited for a runner
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          T=$(curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+              | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).created_at||"")}catch(e){}})' || true)
+          echo "RUN_STARTED_AT=$T" >> "$GITHUB_ENV"
+          echo "run dispatched at: ${T:-unknown}"
 
       - name: Check scan freshness
         continue-on-error: true
