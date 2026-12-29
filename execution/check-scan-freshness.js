@@ -93,7 +93,18 @@ const sendTelegram = async (text) => {
   }
 };
 
-const run = async ({ nowMs = Date.now(), send = sendTelegram, write = true } = {}) => {
+// v10.64.1 — minutes this run waited between being dispatched and starting
+// (GitHub sometimes leaves a run waiting ~40-50 min for a runner; seen
+// 2026-12-29). Such a run holds an OLD view of the repo, so it must never
+// raise or repeat a "gone quiet" alert; the next fresh run (every 5 min)
+// judges instead. null when unknown (then behaviour is unchanged).
+const MAX_RUN_WAIT_MIN = 10;
+const waitedMinutes = (nowMs, startedAt) => {
+  const t = startedAt ? new Date(startedAt).getTime() : NaN;
+  return Number.isFinite(t) ? Math.max(0, Math.round((nowMs - t) / 60000)) : null;
+};
+
+const run = async ({ nowMs = Date.now(), send = sendTelegram, write = true, runStartedAt = process.env.RUN_STARTED_AT } = {}) => {
   const lastMs = lastScanMs(loadJSON(STATE_FILE, null), loadJSON(PING_FILE, null));
   const prev = loadJSON(ALERT_FILE, { lastState: 'ok' });
   const d = decide({ nowMs, lastMs, prev });
@@ -103,6 +114,11 @@ const run = async ({ nowMs = Date.now(), send = sendTelegram, write = true } = {
 
   if (d.action === 'none' && d.current === prev.lastState) return d;
   if (d.current === 'unknown') return d; // never change state on unreadable data
+  const waited = waitedMinutes(nowMs, runStartedAt);
+  if (waited != null && waited > MAX_RUN_WAIT_MIN && d.current === 'stale') {
+    console.log(`[check-scan-freshness] this run waited ~${waited} min for a runner, so its view may be old — no alert from it; a fresh run will judge.`);
+    return { ...d, action: 'none', deferred: true };
+  }
 
   let sent = true;
   if (d.action !== 'none') sent = await send(message(d.action, d.ageMin));
@@ -130,4 +146,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, lastScanMs, message, run, SCAN_STALE_MIN, REMIND_MIN };
+module.exports = { decide, lastScanMs, message, run, waitedMinutes, SCAN_STALE_MIN, REMIND_MIN, MAX_RUN_WAIT_MIN };
