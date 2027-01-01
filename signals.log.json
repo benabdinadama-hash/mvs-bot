@@ -1,5 +1,68 @@
 [
   {
+    "symbol": "ATOM-USDT",
+    "signal": "FIRED",
+    "direction": "SELL",
+    "entryTime": 1798824600,
+    "entryPrice": 1.0093050000000001,
+    "slPrice": 1.0435555423361964,
+    "tp1Price": 0.9682043491965646,
+    "tp2Price": 0.9322125,
+    "risk": 0.03425054233619629,
+    "rr1": 1.1999999999999986,
+    "rr2": 2.250840271178073,
+    "confluencePivot": "VAH",
+    "fibPct": "78.6%",
+    "patterns": [
+      "PIN_BAR",
+      "CLOSE_REJECTION",
+      "LIQUIDITY_SWEEP"
+    ],
+    "voteTally": "3/5",
+    "agreeing": [
+      "1D",
+      "30m",
+      "15m"
+    ],
+    "riskMult": 1,
+    "bias1d": "BEARISH",
+    "bias4h": "NEUTRAL",
+    "bias1h": "NEUTRAL",
+    "bias30m": "BEARISH",
+    "bias15m": "BEARISH",
+    "td9Confirms": false,
+    "slAtrMult": 0.25,
+    "prominence": {
+      "prominenceRatio": 3.6082347737120375,
+      "computed": true
+    },
+    "migration": {
+      "migrating": false,
+      "direction": null,
+      "distance": 0,
+      "currentPOC": null,
+      "pastPOC": null
+    },
+    "nakedPOC": {
+      "naked": false,
+      "priorPOC": null,
+      "tested": null,
+      "aligned": false
+    },
+    "multiTFPOC": {
+      "aligned4h": false,
+      "aligned1d": false,
+      "anyAligned": false,
+      "poc4h": 0.9149845,
+      "poc1d": 1.7398785
+    },
+    "alertDelivered": true,
+    "scanLagSec": 945,
+    "openingLivePrice": 0.9638,
+    "openingPctToTp1Remaining": -11,
+    "time": "2027-01-01T17:45:45.618Z"
+  },
+  {
     "symbol": "LTC-USDT",
     "signal": "FIRED",
     "direction": "BUY",
