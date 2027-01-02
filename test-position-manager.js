@@ -21,7 +21,18 @@ let n = 0; const t = async (name, fn) => { await fn(); n++; };
     assert.strictEqual(r.action, 'close'); assert.strictEqual(r.cancel, true);
   });
   await t('runner: manual extra size never over-closed', () => assert.ok(Math.abs(pm.planRunner({ tp2: { orderStatus: 'PartiallyFilledCanceled', cumExecQty: '0.2' }, qty2: 0.3, posSize: 5, nowMs: 0 }).remaining - 0.1) < 1e-9));
-  await t('runner: resting TP2 / filled -> nothing', () => { assert.strictEqual(pm.planRunner({ tp2: { orderStatus: 'New', cumExecQty: '0' }, qty2: 0.3, posSize: 0.3, nowMs: 0 }).action, 'none'); assert.strictEqual(pm.planRunner({ tp2: { orderStatus: 'Filled', cumExecQty: '0.3' }, qty2: 0.3, posSize: 0, nowMs: 0 }).action, 'none'); });
+  await t('runner: resting TP2 / filled with nothing left -> nothing', () => { assert.strictEqual(pm.planRunner({ tp2: { orderStatus: 'New', cumExecQty: '0' }, qty2: 0.3, posSize: 0.3, nowMs: 0 }).action, 'none'); assert.strictEqual(pm.planRunner({ tp2: { orderStatus: 'Filled', cumExecQty: '0.3' }, qty2: 0.3, posSize: 0, nowMs: 0 }).action, 'none'); });
+  await t('runner: NEAR case — TP2 Filled, 0.1 sliver left -> close 0.1', () => { const r = pm.planRunner({ tp2: { orderStatus: 'Filled', cumExecQty: '3.1' }, qty2: 3.1, posSize: 0.1, nowMs: 0 }); assert.strictEqual(r.action, 'close'); assert.ok(Math.abs(r.remaining - 0.1) < 1e-9); });
+  await t('runner: TP2 Filled but a big position remains (manual) -> untouched', () => assert.strictEqual(pm.planRunner({ tp2: { orderStatus: 'Filled', cumExecQty: '3.1' }, qty2: 3.1, posSize: 5, nowMs: 0 }).action, 'none'));
+  await t('roundQtyDown: float-error cases', () => {
+    const { roundQtyDown: r } = require('./execution/instrument-info');
+    assert.strictEqual(r(0.3, 0.1), 0.3); assert.strictEqual(r(6.3 - 3.1, 0.1), 3.2); assert.strictEqual(r(0.5 - 0.2, 0.1), 0.3);
+    assert.strictEqual(r(0.25, 0.1), 0.2); assert.strictEqual(r(6.3 * 0.5, 0.1), 3.1); assert.strictEqual(r(0.0099, 0.01), 0); assert.strictEqual(r(0.019, 0.01), 0.01);
+  });
+  await t('legs always add up to the entry qty (1000 random sizes)', () => {
+    const { roundQtyDown: r } = require('./execution/instrument-info');
+    for (let i = 0; i < 1000; i++) { const step = [0.1, 0.01, 0.001, 1][i % 4]; const qty = r(Math.random() * 50 + step * 3, step); const q1 = r(qty * 0.5, step); const q2 = r(qty - q1, step); assert.ok(Math.abs(q1 + q2 - qty) < 1e-9, `${qty} ${q1} ${q2}`); }
+  });
   await t('manage(): SOL scenario end-to-end', async () => {
     const calls = []; const upd = []; const alerts = [];
     const api = {
