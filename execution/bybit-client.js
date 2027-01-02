@@ -66,9 +66,50 @@ const sign = (timestamp, payload) => {
   return crypto.createHmac('sha256', API_SECRET).update(raw).digest('hex');
 };
 
+// v10.65.2 — clock-skew protection. Confirmed live 2027-01-02: the phone's clock ran
+// 20.3 s behind Bybit's, just outside the 20 s recv window, so calls failed with
+// "invalid request, please check your server timestamp or recv_window" (position-manager
+// was skipped that cycle — and a NEW ORDER would have been rejected the same way).
+// We measure the difference to Bybit's public server time and stamp every request with
+// the corrected time. Best-effort: if the time lookup fails, behaviour is unchanged.
+let clockOffsetMs = 0;
+let lastClockSyncAt = 0;
+const CLOCK_SYNC_EVERY_MS = 5 * 60 * 1000;
+
+const computeClockOffset = (serverMs, localBeforeMs, localAfterMs) =>
+  Math.round(serverMs - (localBeforeMs + localAfterMs) / 2);
+
+const syncClock = async () => {
+  try {
+    const before = Date.now();
+    const res = await axios.get(BASE_URL + '/v5/market/time', { timeout: 5000 });
+    const after = Date.now();
+    const serverMs = Number(res.data?.time) || Math.floor(Number(res.data?.result?.timeNano) / 1e6);
+    if (Number.isFinite(serverMs) && serverMs > 0) {
+      const offset = computeClockOffset(serverMs, before, after);
+      if (Math.abs(offset - clockOffsetMs) > 2000) console.log(`[bybit-client] Clock offset vs Bybit: ${offset} ms — applying to request timestamps.`);
+      clockOffsetMs = offset;
+    }
+  } catch (err) {
+    // best-effort only
+  }
+  lastClockSyncAt = Date.now();
+};
+
 const request = async (method, path, params = {}) => {
+  if (Date.now() - lastClockSyncAt > CLOCK_SYNC_EVERY_MS) await syncClock();
+  const res = await requestOnce(method, path, params);
+  if (res && res.retCode === 10002) {
+    // Bybit rejected the timestamp: the request was NOT processed, so re-sending is safe.
+    await syncClock();
+    return requestOnce(method, path, params);
+  }
+  return res;
+};
+
+const requestOnce = async (method, path, params = {}) => {
   assertCredentials();
-  const timestamp = Date.now().toString();
+  const timestamp = (Date.now() + clockOffsetMs).toString();
   let url = BASE_URL + path;
   let payload = '';
   let data;
@@ -146,6 +187,7 @@ const request = async (method, path, params = {}) => {
 };
 
 module.exports = {
+  _computeClockOffset: computeClockOffset,
   get: (path, params) => request('GET', path, params),
   post: (path, params) => request('POST', path, params),
 

@@ -15,6 +15,7 @@
  */
 
 const fs = require('fs');
+require('./local-env'); // v10.65.2: phone-only Telegram credentials from ~/.mvs-env (no-op if absent)
 const path = require('path');
 const { execSync } = require('child_process');
 const axios = require('axios');
