@@ -63,7 +63,15 @@ const planBreakeven = ({ side, avgPrice, currentSl, markPrice, tickSize, bufferP
 const planRunner = ({ tp2, qty2, posSize, nowMs, maxMin = RUNNER_MAX_MIN }) => {
   if (!tp2) return { action: 'none' };
   const remaining = Math.min(posSize, Math.max(0, qty2 - f(tp2.cumExecQty || 0)));
-  if (remaining <= 0) return { action: 'none' };
+  const sliver = tp2.orderStatus === 'Filled';
+  if (remaining <= 0 && !sliver) return { action: 'none' };
+  // v10.65.1: TP2 completely filled but a small sliver is still open. Happened because
+  // the TP2 leg used to be sized one lot short (rounding bug, fixed in instrument-info.js),
+  // so trades opened BEFORE the fix can still carry one. Only a sliver smaller than a
+  // whole leg is swept, never a bigger (e.g. manual) position.
+  if (tp2.orderStatus === 'Filled' && posSize > 0 && posSize < qty2) {
+    return { action: 'close', cancel: false, remaining: posSize, why: 'TP2 filled but a small sliver was left open' };
+  }
   if (tp2.orderStatus === 'PartiallyFilledCanceled') return { action: 'close', cancel: false, remaining, why: 'TP2 partially filled then cancelled' };
   if (tp2.orderStatus === 'PartiallyFilled') {
     const ageMin = (nowMs - f(tp2.updatedTime || nowMs)) / 60000;
