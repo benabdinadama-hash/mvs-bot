@@ -1,5 +1,43 @@
 [
   {
+    "symbol": "ETH-USDT",
+    "signal": "FIRED",
+    "source": "GWP",
+    "gwpKey": "GWP_ETH-USDT_1798890300",
+    "gwpFiredAt": "2027-01-02T12:10:16.903Z",
+    "direction": "SELL",
+    "entryTime": 1798890300,
+    "entryPrice": 1592.24588,
+    "slPrice": 1663.685736195578,
+    "tp1Price": 1503.42,
+    "tp2Price": 1373.1799999999998,
+    "risk": 71.43985619557816,
+    "rr1": 1.24336588467962,
+    "rr2": 3.066437863484381,
+    "confluencePivot": "VWAP",
+    "fibPct": "78.6%",
+    "patterns": [
+      "ENGULFING",
+      "CLOSE_REJECTION"
+    ],
+    "voteTally": "5/6",
+    "agreeing": [
+      "M15",
+      "M30",
+      "H1",
+      "H3",
+      "H4"
+    ],
+    "grade": "A",
+    "riskMult": 0.7,
+    "gwpRiskMult": 1,
+    "alertDelivered": true,
+    "scanLagSec": 1865,
+    "openingLivePrice": 1534.57,
+    "openingPctToTp1Remaining": 35,
+    "time": "2027-01-02T12:16:05.127Z"
+  },
+  {
     "symbol": "NEAR-USDT",
     "signal": "FIRED",
     "direction": "SELL",
