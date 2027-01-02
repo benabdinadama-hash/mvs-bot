@@ -471,6 +471,14 @@ const runProtectionCycle = async (pullSucceeded = true) => {
   await reconcileLedger();
   await syncOrphanedSignals(pullSucceeded);
   await checkCircuitBreaker();
+  // v10.65.0: breakeven-after-TP1 + leftover-runner cleanup. Best-effort —
+  // manage() catches its own errors, and this guard makes sure nothing here
+  // can ever interrupt the cycle that executes new signals.
+  try {
+    await require('./position-manager').manage({ alert: sendAlert });
+  } catch (err) {
+    console.error(`[protect] position-manager failed (ignored): ${err.message}`);
+  }
 };
 
 module.exports = { runProtectionCycle, reconcileLedger, syncOrphanedSignals, checkCircuitBreaker, pushSignalSideChanges, pushKillSwitchChange, MAX_CONSECUTIVE_LOSSES };

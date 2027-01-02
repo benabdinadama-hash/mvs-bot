@@ -261,4 +261,20 @@ const getRecentClosed = (n = 10) => {
   }
 };
 
-module.exports = { recordOpened, recordClosed, markPendingClose, clearPendingClose, forceCloseStalePending, countOpen, getOpen, isSymbolOpen, getRecentClosed, LEDGER_FILE };
+// v10.65.0: merge a small patch (e.g. { beMoved: true }) into one open entry.
+// Same safety rules as the other writers: unreadable ledger -> skip, never fabricate.
+const updateEntry = (orderId, patch) => {
+  let entries;
+  try {
+    entries = load();
+  } catch (err) {
+    console.error(`[position-ledger] updateEntry(${orderId}) could not read the ledger — skipping: ${err.message}`);
+    return false;
+  }
+  const target = entries.find(e => e.orderId === orderId);
+  if (!target) return false;
+  save(entries.map(e => e === target ? { ...e, ...patch } : e));
+  return true;
+};
+
+module.exports = { updateEntry, recordOpened, recordClosed, markPendingClose, clearPendingClose, forceCloseStalePending, countOpen, getOpen, isSymbolOpen, getRecentClosed, LEDGER_FILE };

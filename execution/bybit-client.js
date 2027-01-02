@@ -196,5 +196,20 @@ module.exports = {
   // see execute-signal.js for why. Public endpoint (no auth strictly
   // required) but reused through the same signed request() helper for
   // consistency (retry/timeout handling all just works the same way).
+  // v10.65.0: position-management helpers (stop-loss move, order lookup,
+  // cancel, reduce-only market close, wallet balance). All additive —
+  // nothing above this line changed.
+  setTradingStop: ({ symbol, stopLoss }) => request('POST', '/v5/position/trading-stop', {
+    category: 'linear', symbol, stopLoss: String(stopLoss), tpslMode: 'Full', slTriggerBy: 'LastPrice', positionIdx: 0,
+  }),
+  getOrder: (symbol, orderId) => request('GET', '/v5/order/realtime', { category: 'linear', symbol, orderId }),
+  getOrderHistory: (symbol, orderId) => request('GET', '/v5/order/history', { category: 'linear', symbol, orderId }),
+  cancelOrder: (symbol, orderId) => request('POST', '/v5/order/cancel', { category: 'linear', symbol, orderId }),
+  placeReduceOnlyMarket: ({ symbol, side, qty }) => request('POST', '/v5/order/create', {
+    category: 'linear', symbol, side, orderType: 'Market', qty: String(qty),
+    reduceOnly: true, timeInForce: 'IOC', positionIdx: 0,
+  }),
+  getWalletBalance: () => request('GET', '/v5/account/wallet-balance', { accountType: 'UNIFIED' }),
+
   getTicker: (symbol) => request('GET', '/v5/market/tickers', { category: 'linear', symbol }),
 };

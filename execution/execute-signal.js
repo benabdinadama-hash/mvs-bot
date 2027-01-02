@@ -334,6 +334,24 @@ const executeSignal = async (signal) => {
     return { executed: false, reason: 'DRY_RUN', plan };
   }
 
+  // 6b. v10.65.0 — available-balance check (read-only). If the account's
+  //     available balance can't cover this trade's margin (e.g. after a
+  //     withdrawal, or while other trades hold margin), skip cleanly with a
+  //     clear reason instead of sending an order Bybit will reject. If the
+  //     balance can't be read at all, proceed as before (never block on a
+  //     monitoring failure).
+  try {
+    const wb = await bybit.getWalletBalance();
+    const acct = wb?.retCode === 0 ? wb.result?.list?.[0] : null;
+    const avail = acct ? parseFloat(acct.totalAvailableBalance) : NaN;
+    if (Number.isFinite(avail) && avail < effectiveMarginUsdt * 1.05) {
+      console.error(`${tag} Available balance $${avail.toFixed(2)} is below this trade's margin $${effectiveMarginUsdt} (+5% fee headroom). Skipping.`);
+      return { executed: false, reason: 'INSUFFICIENT_AVAILABLE_BALANCE', availableUsdt: avail, marginUsdt: effectiveMarginUsdt };
+    }
+  } catch (err) {
+    console.error(`${tag} Balance check unavailable (${err.message}) — proceeding without it.`);
+  }
+
   // 7. LIVE — set leverage, place the entry (SL always attached — Bybit's
   //    default "Full" mode SL automatically keeps protecting whatever
   //    quantity remains after a partial TP fill, confirmed against
