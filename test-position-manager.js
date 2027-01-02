@@ -51,5 +51,14 @@ let n = 0; const t = async (name, fn) => { await fn(); n++; };
     const r2 = await pm2.manage({ api, led: { ...led, getOpen: () => [{ ...led.getOpen()[0], beMoved: true }] }, alert: async () => {}, nowMs: 1 });
     assert.strictEqual(r2.length, 0); assert.strictEqual(calls.length, 1, 'no repeat move');
   });
+  await t('clock offset: phone 20.3s behind -> +20.3s correction', () => {
+    const { _computeClockOffset: c } = require('./execution/bybit-client');
+    assert.strictEqual(c(1798890889507, 1798890869000, 1798890869100), 20457);
+    assert.strictEqual(c(1000, 1000, 1000), 0);
+  });
+  await t('local-env: parses only allowed keys, strips quotes', () => {
+    const { parse } = require('./execution/local-env');
+    assert.deepStrictEqual(parse('TELEGRAM_BOT_TOKEN="abc:def"\nTELEGRAM_CHAT_ID=123\nBYBIT_API_SECRET=nope\n# c'), { TELEGRAM_BOT_TOKEN: 'abc:def', TELEGRAM_CHAT_ID: '123' });
+  });
   console.log(`position-manager: ${n} tests passed`);
 })().catch(e => { console.error(e); process.exit(1); });
